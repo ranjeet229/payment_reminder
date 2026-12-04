@@ -5,9 +5,9 @@ services:
       - "${PORT:-3000}:3000"
     environment:
       NODE_ENV: production
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
       PORT: 3000
       MONGODB_URI: mongodb://mongo:27017/payment_reminders
-      DEV_USER_ID: ${DEV_USER_ID:-65a000000000000000000001}
       SCHEDULER_ENABLED: "true"
       SCHEDULING_HORIZON_DAYS: ${SCHEDULING_HORIZON_DAYS:-60}
     depends_on:

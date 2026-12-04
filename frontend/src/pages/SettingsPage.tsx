@@ -70,25 +70,25 @@ export default function SettingsPage() {
       <PageHeader
         eyebrow="YOUR WORKSPACE"
         title="Settings"
-        description="Manage your demo profile and notification preferences."
+        description="Manage your account details and notification preferences."
       />
       <div className="settings-layout">
         <section className="panel settings-panel">
           <div className="settings-section-heading">
             <span className="settings-section-icon"><CircleUserRound size={18} /></span>
-            <div><h2>Profile</h2><p>Your current PayPing demo identity.</p></div>
+            <div><h2>Profile</h2><p>Your signed-in PayPing account details.</p></div>
           </div>
           <div className="profile-card">
             <span className="profile-avatar">{user.name.slice(0, 1).toUpperCase()}</span>
             <div className="profile-main"><strong>{user.name}</strong><span>{user.email}</span></div>
-            <span className="demo-pill settings-demo-pill"><span /> Demo account</span>
+            <span className="demo-pill settings-demo-pill"><span /> Active account</span>
           </div>
           <div className="profile-details">
             <div><span>Full name</span><strong>{user.name}</strong></div>
             <div><span>Email address</span><strong>{user.email}</strong></div>
             <div><span>Timezone</span><strong>{user.timezone}</strong></div>
           </div>
-          <div className="settings-info"><BellRing size={16} /><span>Profile editing and real sign-in are not supported by the current demo API.</span></div>
+          <div className="settings-info"><BellRing size={16} /><span>Profile details are read-only; profile editing is not available yet.</span></div>
         </section>
 
         <section className="panel settings-panel notification-settings">
@@ -125,11 +125,11 @@ export default function SettingsPage() {
         <section className="panel settings-panel account-notice">
           <div className="settings-section-heading">
             <span className="settings-section-icon"><CircleUserRound size={18} /></span>
-            <div><h2>Account access</h2><p>Authentication status for this installation.</p></div>
+            <div><h2>Account access</h2><p>Your account is protected by a server-managed session.</p></div>
           </div>
           <div className="access-notice">
             <span className="access-status-dot" />
-            <div><strong>Development demo identity</strong><p>The API assigns a fixed development user. There is no login, registration, or logout endpoint, so PayPing does not show a fake sign-in flow.</p></div>
+            <div><strong>Signed in as {user.name}</strong><p>Your reminders and payment history belong to this account. Use the sign-out control at the bottom of the sidebar to end your session.</p></div>
           </div>
         </section>
       </div>

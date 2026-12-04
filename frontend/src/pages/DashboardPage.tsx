@@ -136,7 +136,7 @@ function UpcomingPreview({ occurrences }: { occurrences: Occurrence[] }) {
       <EmptyState
         title="Your schedule is clear"
         description="There are no upcoming payments in the next 30 days."
-        action={<Link className="text-link" to="/reminders">View all reminders <ArrowRight size={14} /></Link>}
+        action={<Link className="text-link" to="/dashboard/reminders">View all reminders <ArrowRight size={14} /></Link>}
       />
     );
   }
@@ -213,13 +213,13 @@ export default function DashboardPage() {
   const paidValue = paidCurrencies.length > 1
     ? "Multiple"
     : formatMoney(paidByCurrency.get(paidCurrencies[0] ?? currency) ?? 0, paidCurrencies[0] ?? currency);
-  const firstName = user.data?.name?.split(/\s+/)[0] ?? "there";
+  const displayName = user.data?.name ?? "there";
 
   return (
     <div className="page-stack">
       <PageHeader
         eyebrow="YOUR HOME"
-        title={`Good ${new Date().getHours() < 12 ? "morning" : new Date().getHours() < 18 ? "afternoon" : "evening"}, ${firstName}`}
+        title={`Good ${new Date().getHours() < 12 ? "morning" : new Date().getHours() < 18 ? "afternoon" : "evening"}, ${displayName}`}
         description="Here's your monthly payment overview."
         action={<Button onClick={openAddReminder}><Plus size={16} /> Add reminder</Button>}
       />
@@ -236,7 +236,7 @@ export default function DashboardPage() {
         <section className="panel upcoming-panel">
           <div className="panel-heading">
             <div><h2>Coming up</h2><p>Your next payment dates</p></div>
-            <Link to="/upcoming" className="text-link">View schedule <ArrowRight size={14} /></Link>
+            <Link to="/dashboard/upcoming" className="text-link">View schedule <ArrowRight size={14} /></Link>
           </div>
           <UpcomingPreview occurrences={nextPayments} />
         </section>
@@ -245,7 +245,7 @@ export default function DashboardPage() {
       <section className="panel activity-panel">
         <div className="panel-heading">
           <div><h2>Recent payment activity</h2><p>Payment completion from your occurrence history</p></div>
-          <Link to="/history" className="text-link">View history <ArrowRight size={14} /></Link>
+          <Link to="/dashboard/history" className="text-link">View history <ArrowRight size={14} /></Link>
         </div>
         {(history.data ?? []).filter((row) => row.occurrence.status === "PAID").slice(0, 4).length ? (
           <div className="activity-list">

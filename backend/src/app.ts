@@ -3,7 +3,8 @@ import rateLimit from "express-rate-limit";
 import swaggerUi from "swagger-ui-express";
 import mongoose from "mongoose";
 import { env } from "./config/env";
-import { mockAuthMiddleware } from "./modules/auth/mock-auth";
+import { authRouter } from "./modules/auth/router";
+import { requireAuthMiddleware } from "./modules/auth/session";
 import { openApiDocument } from "./modules/api-docs/openapi";
 import { reminderRouter } from "./modules/reminders/router";
 import { userRouter } from "./modules/users/router";
@@ -47,7 +48,8 @@ export function createApp() {
     },
     (_req, res) => success(res, { status: "ready", database: "connected" }),
   );
-  app.use("/api/v1", mockAuthMiddleware);
+  app.use("/api/v1/auth", authRouter);
+  app.use("/api/v1", requireAuthMiddleware);
   app.use("/api/v1/reminders", reminderRouter);
   app.use("/api/v1/users", userRouter);
   app.use((_req, res) =>

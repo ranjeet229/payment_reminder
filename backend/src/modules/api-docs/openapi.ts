@@ -28,10 +28,17 @@ export const openApiDocument = {
     title: "Monthly Payment Reminder API",
     version: "1.0.0",
     description:
-      "Demo-user authenticated API. In this MVP the authenticated user is selected by DEV_USER_ID; replace this middleware with verified JWT or session authentication before production use.",
+      "PayPing uses server-managed, HTTP-only cookie sessions. Create an account or sign in before accessing user-scoped endpoints.",
   },
   servers: [{ url: "/" }],
   components: {
+    securitySchemes: {
+      sessionCookie: {
+        type: "apiKey",
+        in: "cookie",
+        name: "payping_session",
+      },
+    },
     schemas: {
       Error: {
         type: "object",
@@ -52,6 +59,11 @@ export const openApiDocument = {
                   "REMINDER_NOT_FOUND",
                   "OCCURRENCE_NOT_FOUND",
                   "USER_NOT_FOUND",
+                  "UNAUTHORIZED",
+                  "SESSION_EXPIRED",
+                  "INVALID_CREDENTIALS",
+                  "EMAIL_ALREADY_REGISTERED",
+                  "AUTH_RATE_LIMITED",
                   "RATE_LIMITED",
                   "DATABASE_UNAVAILABLE",
                   "ROUTE_NOT_FOUND",
@@ -120,6 +132,58 @@ export const openApiDocument = {
     },
   },
   paths: {
+    "/api/v1/auth/signup": {
+      post: {
+        summary: "Create an account and start a session",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["name", "email", "password"],
+                properties: {
+                  name: { type: "string", minLength: 1, maxLength: 100 },
+                  email: { type: "string", format: "email", maxLength: 254 },
+                  password: { type: "string", minLength: 8, maxLength: 128 },
+                  timezone: { type: "string", example: "Asia/Kolkata" },
+                },
+              },
+            },
+          },
+        },
+        responses: { "201": ok, "400": error, "409": error, "429": error },
+      },
+    },
+    "/api/v1/auth/signin": {
+      post: {
+        summary: "Sign in and start a session",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["email", "password"],
+                properties: {
+                  email: { type: "string", format: "email" },
+                  password: { type: "string", minLength: 8, maxLength: 128 },
+                  rememberMe: { type: "boolean", default: false },
+                },
+              },
+            },
+          },
+        },
+        responses: { "200": ok, "400": error, "401": error, "429": error },
+      },
+    },
+    "/api/v1/auth/logout": {
+      post: {
+        summary: "Revoke the current session",
+        security: [{ sessionCookie: [] }],
+        responses: { "200": ok, "401": error },
+      },
+    },
     "/api/v1/reminders": {
       get: {
         summary: "List reminders",

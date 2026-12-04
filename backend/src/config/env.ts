@@ -4,15 +4,12 @@ const envSchema = z.object({
   NODE_ENV: z
     .enum(["development", "test", "production"])
     .default("development"),
+  SESSION_COOKIE_SECURE: z.enum(["true", "false"]).optional(),
   PORT: z.coerce.number().int().positive().default(3000),
   MONGODB_URI: z
     .string()
     .min(1)
     .default("mongodb://localhost:27017/payment_reminders"),
-  DEV_USER_ID: z
-    .string()
-    .regex(/^[a-f\d]{24}$/i)
-    .default("65a000000000000000000001"),
   SCHEDULER_ENABLED: z
     .enum(["true", "false"])
     .transform((value) => value === "true")
@@ -23,6 +20,12 @@ const envSchema = z.object({
   PROCESSING_LEASE_SECONDS: z.coerce.number().int().min(30).default(300),
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
   RATE_LIMIT_MAX: z.coerce.number().int().positive().default(120),
-});
+}).transform((values) => ({
+  ...values,
+  SESSION_COOKIE_SECURE:
+    values.SESSION_COOKIE_SECURE === undefined
+      ? values.NODE_ENV === "production"
+      : values.SESSION_COOKIE_SECURE === "true",
+}));
 
 export const env = envSchema.parse(process.env);

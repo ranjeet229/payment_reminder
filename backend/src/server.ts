@@ -2,11 +2,12 @@ import "dotenv/config";
 import mongoose from "mongoose";
 import { createApp } from "./app";
 import { env } from "./config/env";
-import { startScheduler } from "./modules/scheduler/scheduler";
 import { User } from "./models/user";
+import { startScheduler } from "./modules/scheduler/scheduler";
 import { Reminder } from "./models/reminder";
 import { ReminderOccurrence } from "./models/reminder-occurrence";
 import { NotificationLog } from "./models/notification-log";
+import { AuthSession } from "./models/auth-session";
 import { log } from "./shared/logger";
 
 async function start(): Promise<void> {
@@ -16,23 +17,8 @@ async function start(): Promise<void> {
     Reminder.init(),
     ReminderOccurrence.init(),
     NotificationLog.init(),
+    AuthSession.init(),
   ]);
-  await User.findByIdAndUpdate(
-    env.DEV_USER_ID,
-    {
-      $setOnInsert: {
-        name: "Demo User",
-        email: "demo@example.local",
-        timezone: "Asia/Kolkata",
-        notificationPreferences: {
-          emailEnabled: false,
-          pushEnabled: false,
-          inAppEnabled: true,
-        },
-      },
-    },
-    { upsert: true, new: true },
-  );
   const app = createApp();
   const server = app.listen(env.PORT, () => {
     log("info", "server_started", {

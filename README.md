@@ -9,6 +9,8 @@ PayPing is a full-stack monthly payment manager for household bills and recurrin
 - [`frontend/`](./frontend) — React, TypeScript, Vite, Tailwind CSS, TanStack Query, React Hook Form, Zod, Recharts, and Lucide.
 - [`backend/`](./backend) — the existing Express/Mongoose API, scheduler, seed script, and tests. See [backend documentation](./backend/README.md).
 
+The public landing page is at `/`, sign-in is at `/signin`, and registration is at `/signup`. Authentication uses backend-managed HTTP-only sessions; the protected, API-backed dashboard is at `/dashboard` and greets the signed-in user by name.
+
 ## Run locally
 
 Requirements: Node.js 22+, npm, and MongoDB (local or Docker).
@@ -18,9 +20,11 @@ Requirements: Node.js 22+, npm, and MongoDB (local or Docker).
 Using Docker Compose from the repository root:
 
 ```powershell
-if (-not (Test-Path backend\.env)) { Copy-Item backend\.env.example backend\.env }
-docker compose --env-file backend/.env -f backend/docker-compose.yml up --build
+if (-not (Test-Path backend\.env)) { throw "Create backend\.env and configure MONGODB_URI first." }
+docker compose --env-file backend\.env -f backend\docker-compose.yml up --build
 ```
+
+Keep `backend\.env` local; it may contain database credentials and is excluded by `.gitignore`.
 
 Or, with a local MongoDB, open a PowerShell terminal:
 
@@ -69,15 +73,16 @@ All responses use the backend envelope `{ success, data }`; API errors are displ
 | Mark payment occurrence paid | `POST /api/v1/reminders/:id/mark-paid` |
 | Snooze pending occurrence | `POST /api/v1/reminders/:id/snooze` |
 | Payment history and notification attempts | `GET /api/v1/reminders/:id/history` for each listed reminder; combined in the browser because the API does not expose a global history route |
-| Demo profile (added read route) | `GET /api/v1/users/me` |
+| Create account / sign in / sign out | `POST /api/v1/auth/signup`, `POST /api/v1/auth/signin`, `POST /api/v1/auth/logout` |
+| Signed-in profile | `GET /api/v1/users/me` |
 | Notification preferences (added read route) | `GET /api/v1/users/preferences`; updates use existing `PATCH /api/v1/users/preferences` |
 | API availability | `GET /api/v1/health`, `GET /api/v1/ready` |
 
 New reminders use the backend's supported categories (`STAFF`, `BILL`), currencies, due-day range, notification lead-time range, `HH:mm` notification time, and IANA timezone validation. The UI presents those backend categories as “Staff salary” and “Household bill.”
 
-## Current demo limitations
+## Current limitations
 
-- **Authentication:** there is no login, registration, logout, or real multi-user authentication API. The frontend uses the backend's configured fixed development identity and deliberately does not pretend to provide a secure sign-in flow. Do not expose this demo identity publicly.
+- **Authentication:** accounts use server-managed HTTP-only sessions; email verification, password reset, and account recovery are not implemented. Deploy behind HTTPS.
 - **Notifications:** the backend uses a mock provider. Preference updates are saved, but actual email and push delivery are not configured.
 - **History:** payment occurrences and notification attempts are distinct; a delivered notification is not presented as proof of payment. The history view composes per-reminder history responses because there is no global history endpoint.
 - **Profile:** profile details are read-only because the backend has no profile update endpoint.

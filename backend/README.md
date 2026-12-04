@@ -61,7 +61,10 @@ Base path: `/api/v1`; all responses use `{ "success": true, "data": ... }` or `{
 | POST   | `/reminders/:id/mark-paid` | Mark the nearest unpaid occurrence paid                                                  |
 | POST   | `/reminders/:id/snooze`    | Snooze next pending occurrence; `durationMinutes` 1–10080                                |
 | GET    | `/reminders/:id/history`   | Paginated occurrence and notification history                                            |
-| GET    | `/users/me`                | Read the current development user's profile                                              |
+| POST   | `/auth/signup`             | Create an account and set an HTTP-only session cookie                                    |
+| POST   | `/auth/signin`             | Verify credentials and set an HTTP-only session cookie                                  |
+| POST   | `/auth/logout`             | Revoke the current session                                                              |
+| GET    | `/users/me`                | Read the signed-in user's profile                                                        |
 | GET    | `/users/preferences`       | Read email/push/in-app preferences                                                       |
 | PATCH  | `/users/preferences`       | Update email/push/in-app preferences                                                     |
 | GET    | `/health`                  | Liveness                                                                                 |
@@ -73,7 +76,7 @@ Live deployment Swagger UI: [https://payping-ur0n.onrender.com/api-docs/](https:
 
 ## Authentication and security
 
-The MVP uses a fixed development identity from `DEV_USER_ID`; the API does not accept a user ID from request bodies or query filters, and `X-Demo-User` is intentionally ignored. This is not user authentication and must not be exposed as an internet-facing production service. Replace `mockAuthMiddleware` with verified JWT/session middleware that resolves the subject to a database user, configure secrets through a secret manager, and keep ownership predicates on every user-scoped query. Rate limiting is process-local; use a shared store at production scale.
+Authentication uses scrypt password hashes and random, server-side sessions. Only a SHA-256 hash of each session token is stored in MongoDB; the raw token is issued in an HTTP-only, SameSite=Lax cookie. The cookie is Secure by default in production; `SESSION_COOKIE_SECURE` can override this, and local Docker Compose defaults it to `false` for HTTP development. Set it to `true` behind HTTPS. Sessions expire after 12 hours by default or 30 days when “Keep me signed in” is selected, and logout revokes the stored session. Authentication routes have an additional process-local rate limit. Deploy behind HTTPS, configure a shared rate-limit store for multiple API instances, and consider email verification, password reset, and stronger CSRF controls before a public production launch.
 
 ## Scheduling and recurrence
 
@@ -102,7 +105,7 @@ For production, horizontally scale stateless API instances behind a load balance
 Requirements: Node.js 22+, npm, and Docker Desktop (or a local MongoDB).
 
 ```powershell
-Copy-Item .env.example .env
+if (-not (Test-Path .env)) { throw "Create .env and configure MONGODB_URI first." }
 npm install
 npm run dev
 ```
@@ -113,34 +116,37 @@ Or start the containerized app and MongoDB:
 docker compose up --build
 ```
 
-The API listens at `http://localhost:3000`. The app creates its configured demo user at startup. `.env.example` contains non-secret development settings only. Main environment variables: `MONGODB_URI`, `DEV_USER_ID`, `PORT`, `SCHEDULER_ENABLED`, `SCHEDULER_INTERVAL_CRON`, `SCHEDULING_HORIZON_DAYS`, `MAX_NOTIFICATION_ATTEMPTS`, and `PROCESSING_LEASE_SECONDS`.
+The API listens at `http://localhost:3000`. Create an account through the frontend or `POST /api/v1/auth/signup`; the server no longer creates a shared demo user. Keep `.env` local because it may contain database credentials; `.gitignore` excludes it. Main environment variables: `MONGODB_URI`, `PORT`, `SESSION_COOKIE_SECURE`, `SCHEDULER_ENABLED`, `SCHEDULER_INTERVAL_CRON`, `SCHEDULING_HORIZON_DAYS`, `MAX_NOTIFICATION_ATTEMPTS`, and `PROCESSING_LEASE_SECONDS`.
 
 Seed sample data:
 
 ```powershell
 # With a locally running MongoDB:
+$env:SEED_USER_EMAIL = "your-account@example.com"
 npm run seed
 
 # With Docker Compose:
-docker compose exec app node dist/scripts/seed.js
+docker compose exec -e SEED_USER_EMAIL="your-account@example.com" app node dist/scripts/seed.js
 ```
 
 ## Demo
 
-No auth header is needed; calls resolve to the fixed configured demo user.
+After signing up, the browser stores the session in an HTTP-only cookie. For command-line API calls, preserve and send that cookie.
 
 ```powershell
 $base = "http://localhost:3000/api/v1"
-$created = Invoke-RestMethod -Method Post "$base/reminders" -ContentType "application/json" -Body '{"title":"House Rent","category":"BILL","amount":25000,"currency":"INR","dueDay":1,"reminderDaysBefore":2,"notificationTime":"09:00","timezone":"Asia/Kolkata"}'
+$session = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+Invoke-RestMethod -Method Post "$base/auth/signup" -WebSession $session -ContentType "application/json" -Body '{"name":"PayPing User","email":"you@example.com","password":"replace-with-a-strong-password"}'
+$created = Invoke-RestMethod -Method Post "$base/reminders" -WebSession $session -ContentType "application/json" -Body '{"title":"House Rent","category":"BILL","amount":25000,"currency":"INR","dueDay":1,"reminderDaysBefore":2,"notificationTime":"09:00","timezone":"Asia/Kolkata"}'
 $id = $created.data._id
-Invoke-RestMethod "$base/reminders"
-Invoke-RestMethod "$base/reminders/$id"
-Invoke-RestMethod -Method Patch "$base/reminders/$id" -ContentType "application/json" -Body '{"amount":26000}'
-Invoke-RestMethod -Method Post "$base/reminders/$id/mark-paid"
-Invoke-RestMethod -Method Post "$base/reminders/$id/snooze" -ContentType "application/json" -Body '{"durationMinutes":60}'
-Invoke-RestMethod "$base/reminders/upcoming"
-Invoke-RestMethod "$base/reminders/$id/history"
-Invoke-RestMethod -Method Delete "$base/reminders/$id"
+Invoke-RestMethod "$base/reminders" -WebSession $session
+Invoke-RestMethod "$base/reminders/$id" -WebSession $session
+Invoke-RestMethod -Method Patch "$base/reminders/$id" -WebSession $session -ContentType "application/json" -Body '{"amount":26000}'
+Invoke-RestMethod -Method Post "$base/reminders/$id/mark-paid" -WebSession $session
+Invoke-RestMethod -Method Post "$base/reminders/$id/snooze" -WebSession $session -ContentType "application/json" -Body '{"durationMinutes":60}'
+Invoke-RestMethod "$base/reminders/upcoming" -WebSession $session
+Invoke-RestMethod "$base/reminders/$id/history" -WebSession $session
+Invoke-RestMethod -Method Delete "$base/reminders/$id" -WebSession $session
 ```
 
 ## Development commands
@@ -155,11 +161,10 @@ npm run format
 
 ## Known limitations and production improvements
 
-- Authentication is a fixed demo identity; real JWT/session validation is required.
+- Authentication does not include email verification, account recovery, or password-reset flows.
 - Mock notifications do not deliver externally; real provider adapters, credentials, quotas, and provider idempotency are deployment work.
 - Cron is process-local and generation is intentionally bounded; production should run a separately scaled generator and durable queue/worker fleet with distributed metrics and controls.
 - Rate limiting is per process; no distributed limiter is configured.
-- The API does not implement a user registration/login flow or multi-user demo account switching.
 - The provider failure boundary cannot eliminate duplicates if external delivery succeeds but persistence fails; that is an at-least-once system trade-off.
 
 Trade-off: the implementation keeps core CRUD and scheduling easy to run with MongoDB alone, while the provider interface and persisted occurrence state leave a clean path to production queue workers.

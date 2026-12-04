@@ -2,12 +2,11 @@ import {
   Activity,
   BellRing,
   CalendarDays,
-  ChevronDown,
   CircleHelp,
   Clock3,
   LayoutDashboard,
+  LogOut,
   Menu,
-  Plus,
   Settings2,
   X,
 } from "lucide-react";
@@ -21,9 +20,12 @@ import {
   type ErrorInfo,
   type ReactNode,
 } from "react";
-import { Link, Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
-import { Button, LoadingState, ReminderDialog, cx } from "./components/ui";
+import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { Button, ErrorState, LoadingState, ReminderDialog, cx } from "./components/ui";
+import { authService } from "./services/auth";
+import { isUnauthorized, getApiError } from "./services/api";
 import { usersService } from "./services/users";
 
 const DashboardPage = lazy(() => import("./pages/DashboardPage"));
@@ -31,6 +33,8 @@ const RemindersPage = lazy(() => import("./pages/RemindersPage"));
 const UpcomingPage = lazy(() => import("./pages/UpcomingPage"));
 const HistoryPage = lazy(() => import("./pages/HistoryPage"));
 const SettingsPage = lazy(() => import("./pages/SettingsPage"));
+const HomePage = lazy(() => import("./pages/HomePage"));
+const AuthPage = lazy(() => import("./pages/AuthPage"));
 
 const AddReminderContext = createContext<(() => void) | null>(null);
 
@@ -67,10 +71,10 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, { failed: bool
 }
 
 const navItems = [
-  { to: "/", label: "Overview", icon: LayoutDashboard, end: true },
-  { to: "/reminders", label: "All reminders", icon: BellRing },
-  { to: "/upcoming", label: "Upcoming payments", icon: CalendarDays },
-  { to: "/history", label: "Payment history", icon: Activity },
+  { to: "/dashboard", label: "Overview", icon: LayoutDashboard, end: true },
+  { to: "/dashboard/reminders", label: "All reminders", icon: BellRing },
+  { to: "/dashboard/upcoming", label: "Upcoming payments", icon: CalendarDays },
+  { to: "/dashboard/history", label: "Payment history", icon: Activity },
 ];
 
 function PageTitle() {
@@ -85,6 +89,24 @@ function AppLayout() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const user = useQuery({ queryKey: ["user"], queryFn: usersService.me });
+  const userInitials = user.data?.name
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part.charAt(0).toUpperCase())
+    .join("") || "P";
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const logout = useMutation({
+    mutationFn: authService.logout,
+    onSuccess: async () => {
+      await queryClient.clear();
+      toast.success("You’ve signed out");
+      navigate("/signin", { replace: true });
+    },
+    onError: (error) => toast.error(getApiError(error, "Unable to sign out.")),
+  });
   const openAddReminder = () => setDialogOpen(true);
 
   return (
@@ -92,7 +114,7 @@ function AppLayout() {
       <div className="app-shell">
         {mobileNavOpen && <button className="mobile-backdrop" onClick={() => setMobileNavOpen(false)} aria-label="Close navigation" />}
         <aside className={cx("sidebar", mobileNavOpen && "sidebar-open")}>
-          <Link to="/" className="brand" onClick={() => setMobileNavOpen(false)}>
+          <Link to="/dashboard" className="brand" onClick={() => setMobileNavOpen(false)}>
             <span className="brand-mark"><BellRing size={18} /></span>
             <span><strong>PayPing</strong><small>Monthly payment manager</small></span>
             <button type="button" className="icon-button mobile-close" aria-label="Close menu" onClick={(event) => { event.preventDefault(); setMobileNavOpen(false); }}><X size={18} /></button>
@@ -114,17 +136,13 @@ function AppLayout() {
             ))}
           </nav>
           <div className="sidebar-bottom">
-            <div className="help-card">
-              <span className="help-icon"><CircleHelp size={16} /></span>
-              <div><strong>Need a hand?</strong><small>Manage your monthly routine</small></div>
-            </div>
-            <NavLink to="/settings" className={({ isActive }) => cx("nav-link settings-link", isActive && "nav-link-active")} onClick={() => setMobileNavOpen(false)}>
+            <NavLink to="/dashboard/settings" className={({ isActive }) => cx("nav-link settings-link", isActive && "nav-link-active")} onClick={() => setMobileNavOpen(false)}>
               <Settings2 size={18} strokeWidth={1.8} /><span>Settings</span>
             </NavLink>
             <div className="sidebar-user">
               <span className="user-avatar">{user.data?.name?.slice(0, 1).toUpperCase() ?? "P"}</span>
-              <span className="user-copy"><strong>{user.error ? "Profile unavailable" : user.data?.name ?? "Demo workspace"}</strong><small>{user.error ? "Unable to load profile" : user.data?.email ?? "PayPing demo account"}</small></span>
-              <ChevronDown size={16} className="user-chevron" />
+              <span className="user-copy"><strong>{user.error ? "Profile unavailable" : user.data?.name ?? "Loading account…"}</strong><small>{user.error ? "Unable to load profile" : user.data?.email ?? "Your PayPing account"}</small></span>
+              <button type="button" className="sidebar-logout" aria-label="Sign out" title="Sign out" disabled={logout.isPending} onClick={() => logout.mutate()}><LogOut size={16} /></button>
             </div>
           </div>
         </aside>
@@ -135,19 +153,20 @@ function AppLayout() {
               <span className="breadcrumb-muted">Workspace</span><span className="breadcrumb-slash">/</span><strong><PageTitle /></strong>
             </div>
             <div className="topbar-actions">
-              <span className="demo-pill"><span /> Demo mode</span>
-              <Button className="top-add-button" onClick={openAddReminder}><Plus size={16} /> Add reminder</Button>
+              <span className="topbar-user">
+                <span className="topbar-avatar" aria-hidden="true">{userInitials}</span>
+              </span>
             </div>
           </header>
           <div className="main-content">
             <Suspense fallback={<LoadingState />}>
               <Routes>
-                <Route path="/" element={<DashboardPage />} />
-                <Route path="/reminders" element={<RemindersPage />} />
-                <Route path="/upcoming" element={<UpcomingPage />} />
-                <Route path="/history" element={<HistoryPage />} />
-                <Route path="/settings" element={<SettingsPage />} />
-                <Route path="*" element={<Navigate to="/" replace />} />
+                <Route index element={<DashboardPage />} />
+                <Route path="reminders" element={<RemindersPage />} />
+                <Route path="upcoming" element={<UpcomingPage />} />
+                <Route path="history" element={<HistoryPage />} />
+                <Route path="settings" element={<SettingsPage />} />
+                <Route path="*" element={<Navigate to="/dashboard" replace />} />
               </Routes>
             </Suspense>
           </div>
@@ -162,10 +181,33 @@ function AppLayout() {
   );
 }
 
+function ProtectedApp() {
+  const user = useQuery({ queryKey: ["user"], queryFn: usersService.me });
+  if (user.isLoading) return <LoadingState label="Checking your session…" />;
+  if (user.error) {
+    if (isUnauthorized(user.error)) return <Navigate to="/signin" replace />;
+    return (
+      <ErrorState
+        message={getApiError(user.error, "Unable to verify your session.")}
+        retry={() => void user.refetch()}
+      />
+    );
+  }
+  return <AppLayout />;
+}
+
 export default function App() {
   return (
     <AppErrorBoundary>
-      <AppLayout />
+      <Suspense fallback={<LoadingState />}>
+        <Routes>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/signin" element={<AuthPage mode="signin" />} />
+          <Route path="/signup" element={<AuthPage mode="signup" />} />
+          <Route path="/dashboard/*" element={<ProtectedApp />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
     </AppErrorBoundary>
   );
 }

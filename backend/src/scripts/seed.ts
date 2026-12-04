@@ -8,20 +8,10 @@ import { generateOccurrences } from "../modules/reminders/occurrence-service";
 
 async function seed(): Promise<void> {
   await mongoose.connect(env.MONGODB_URI);
-  const user = await User.findByIdAndUpdate(
-    env.DEV_USER_ID,
-    {
-      name: "Demo User",
-      email: "demo@example.local",
-      timezone: "Asia/Kolkata",
-      notificationPreferences: {
-        emailEnabled: false,
-        pushEnabled: false,
-        inAppEnabled: true,
-      },
-    },
-    { upsert: true, new: true, setDefaultsOnInsert: true },
-  );
+  const email = process.env.SEED_USER_EMAIL?.trim().toLowerCase();
+  if (!email) throw new Error("Set SEED_USER_EMAIL to an existing account before seeding reminders.");
+  const user = await User.findOne({ email });
+  if (!user) throw new Error(`No PayPing account exists for ${email}. Sign up before seeding reminders.`);
   const samples = [
     { title: "Cook Salary", category: "STAFF", amount: 12000, dueDay: 1 },
     { title: "Cleaner Salary", category: "STAFF", amount: 7000, dueDay: 2 },
@@ -49,7 +39,7 @@ async function seed(): Promise<void> {
     await generateOccurrences(reminder);
   }
   await ReminderOccurrence.syncIndexes();
-  console.log(`Seeded demo user ${user._id} and ${samples.length} reminders.`);
+  console.log(`Seeded ${samples.length} reminders for ${user.email}.`);
   await mongoose.disconnect();
 }
 

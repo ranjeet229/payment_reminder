@@ -1,6 +1,7 @@
 import {
   ChevronLeft,
   ChevronRight,
+  CalendarDays,
   MoreHorizontal,
   Pencil,
   Plus,
@@ -8,35 +9,58 @@ import {
   Trash2,
 } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   Button,
   CategoryIcon,
   ConfirmDialog,
+  Dropdown,
   EmptyState,
   ErrorState,
+  formatClock,
+  formatOrdinalDay,
   formatMoney,
   LoadingState,
   PageHeader,
   ReminderDialog,
   categoryName,
   cx,
+  reminderCategoryOptions,
+  type DropdownOption,
 } from "../components/ui";
 import { useAddReminder } from "../App";
 import { getApiError } from "../services/api";
 import { remindersService } from "../services/reminders";
-import type { Reminder } from "../types";
+import type { Reminder, ReminderCategory } from "../types";
 
-const PAGE_SIZE = 8;
+const PAGE_SIZE = 25;
+const categoryFilterOptions: DropdownOption<ReminderCategory | "">[] = [
+  { value: "", label: "All categories" },
+  ...reminderCategoryOptions,
+];
+const activeFilterOptions = [
+  { value: "", label: "All statuses" },
+  { value: "active", label: "Active" },
+  { value: "paused", label: "Paused" },
+] as const;
+const sortOptions = [
+  { value: "dueDay", label: "Due day" },
+  { value: "title", label: "Name" },
+  { value: "amount", label: "Amount" },
+  { value: "createdAt", label: "Recently added" },
+] as const;
+type ActiveFilter = (typeof activeFilterOptions)[number]["value"];
+type ReminderSortBy = (typeof sortOptions)[number]["value"];
 
 export default function RemindersPage() {
   const queryClient = useQueryClient();
   const openAddReminder = useAddReminder();
   const [search, setSearch] = useState("");
-  const [category, setCategory] = useState("");
-  const [activeFilter, setActiveFilter] = useState("");
-  const [sortBy, setSortBy] = useState<"createdAt" | "dueDay" | "title" | "amount">("dueDay");
+  const [category, setCategory] = useState<ReminderCategory | "">("");
+  const [activeFilter, setActiveFilter] = useState<ActiveFilter>("");
+  const [sortBy, setSortBy] = useState<ReminderSortBy>("dueDay");
   const [page, setPage] = useState(1);
   const [editReminder, setEditReminder] = useState<Reminder>();
   const [deleteReminder, setDeleteReminder] = useState<Reminder>();
@@ -45,7 +69,7 @@ export default function RemindersPage() {
     page,
     limit: PAGE_SIZE,
     search: search.trim() || undefined,
-    category: category ? category as "STAFF" | "BILL" : undefined,
+    category: category || undefined,
     isActive: activeFilter ? activeFilter === "active" : undefined,
     sortBy,
     sortOrder: sortBy === "createdAt" ? "desc" as const : "asc" as const,
@@ -103,22 +127,24 @@ export default function RemindersPage() {
             {search && <button type="button" aria-label="Clear search" onClick={() => setSearch("")}>×</button>}
           </label>
           <div className="toolbar-filters">
-            <select aria-label="Filter by category" value={category} onChange={(event) => { setCategory(event.target.value); setPage(1); }}>
-              <option value="">All categories</option>
-              <option value="STAFF">Staff salary</option>
-              <option value="BILL">Household bill</option>
-            </select>
-            <select aria-label="Filter by status" value={activeFilter} onChange={(event) => { setActiveFilter(event.target.value); setPage(1); }}>
-              <option value="">All statuses</option>
-              <option value="active">Active</option>
-              <option value="paused">Paused</option>
-            </select>
-            <select aria-label="Sort reminders" value={sortBy} onChange={(event) => { setSortBy(event.target.value as typeof sortBy); setPage(1); }}>
-              <option value="dueDay">Due day</option>
-              <option value="title">Name</option>
-              <option value="amount">Amount</option>
-              <option value="createdAt">Recently added</option>
-            </select>
+            <Dropdown
+              ariaLabel="Filter by category"
+              value={category}
+              options={categoryFilterOptions}
+              onChange={(value) => { setCategory(value); setPage(1); }}
+            />
+            <Dropdown
+              ariaLabel="Filter by status"
+              value={activeFilter}
+              options={activeFilterOptions}
+              onChange={(value) => { setActiveFilter(value); setPage(1); }}
+            />
+            <Dropdown
+              ariaLabel="Sort reminders"
+              value={sortBy}
+              options={sortOptions}
+              onChange={(value) => { setSortBy(value); setPage(1); }}
+            />
           </div>
         </div>
         {items.length > 0 ? (
@@ -189,33 +215,118 @@ function ReminderTableRow({
   onDelete: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [menuPosition, setMenuPosition] = useState<{
+    top: number;
+    left: number;
+    above: boolean;
+  }>();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      if (!(event.target instanceof Node)) return;
+      if (
+        triggerRef.current?.contains(event.target) ||
+        menuRef.current?.contains(event.target)
+      ) {
+        return;
+      }
+      setOpen(false);
+    };
+    const closeMenu = () => setOpen(false);
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeMenu();
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("scroll", closeMenu, true);
+    window.addEventListener("resize", closeMenu);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("scroll", closeMenu, true);
+      window.removeEventListener("resize", closeMenu);
+    };
+  }, [open]);
+
+  const toggleMenu = () => {
+    if (open) {
+      setOpen(false);
+      return;
+    }
+
+    const trigger = triggerRef.current;
+    if (!trigger) return;
+    const rect = trigger.getBoundingClientRect();
+    const menuWidth = 200;
+    const menuHeight = 142;
+    const gap = 6;
+    const padding = 8;
+    const above =
+      window.innerHeight - rect.bottom < menuHeight + gap &&
+      rect.top > menuHeight + gap;
+    setMenuPosition({
+      top: above ? rect.top - gap : rect.bottom + gap,
+      left: Math.max(
+        padding,
+        Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - padding),
+      ),
+      above,
+    });
+    setOpen(true);
+  };
+
   return (
     <tr>
       <td>
         <div className="table-payment">
           <span className="payment-avatar"><CategoryIcon title={reminder.title} category={reminder.category} /></span>
-          <span><strong>{reminder.title}</strong><small>Remind {reminder.reminderDaysBefore === 0 ? "on due date" : `${reminder.reminderDaysBefore} day${reminder.reminderDaysBefore === 1 ? "" : "s"} before`} · {reminder.notificationTime}</small></span>
+          <span><strong>{reminder.title}</strong><small>Remind {reminder.reminderDaysBefore === 0 ? "on due date" : `${reminder.reminderDaysBefore} day${reminder.reminderDaysBefore === 1 ? "" : "s"} before`} · {formatClock(reminder.notificationTime)}</small></span>
         </div>
       </td>
       <td><span className="category-label">{categoryName(reminder.category)}</span></td>
       <td><strong className="table-amount">{formatMoney(reminder.amount, reminder.currency)}</strong></td>
-      <td><span className="due-day">Every month, {reminder.dueDay}{ordinal(reminder.dueDay)}</span></td>
+      <td>
+        <span
+          className="due-day"
+          aria-label={`Due on the ${formatOrdinalDay(reminder.dueDay)} of each month`}
+        >
+          <CalendarDays size={15} aria-hidden="true" />
+          <strong>{formatOrdinalDay(reminder.dueDay)}</strong>
+        </span>
+      </td>
       <td><button type="button" className={cx("toggle-status", reminder.isActive && "toggle-on")} onClick={onToggle} disabled={busy} aria-label={`${reminder.isActive ? "Pause" : "Activate"} ${reminder.title}`}><span />{reminder.isActive ? "Active" : "Paused"}</button></td>
       <td className="table-actions-cell">
         <div className="action-menu-wrap">
-          <button type="button" className="icon-button action-menu-trigger" aria-label={`Actions for ${reminder.title}`} aria-expanded={open} onClick={() => setOpen(!open)}><MoreHorizontal size={18} /></button>
-          {open && <div className="action-menu">
-            <button type="button" onClick={() => { setOpen(false); onEdit(); }}><Pencil size={15} /> Edit reminder</button>
-            <button type="button" onClick={() => { setOpen(false); onToggle(); }}><span className="menu-status-dot" />{reminder.isActive ? "Pause reminder" : "Activate reminder"}</button>
-            <button type="button" className="menu-danger" onClick={() => { setOpen(false); onDelete(); }}><Trash2 size={15} /> Delete reminder</button>
-          </div>}
+          <button
+            ref={triggerRef}
+            type="button"
+            className="icon-button action-menu-trigger"
+            aria-label={`Actions for ${reminder.title}`}
+            aria-expanded={open}
+            aria-haspopup="menu"
+            onClick={toggleMenu}
+          >
+            <MoreHorizontal size={18} />
+          </button>
+          {open && menuPosition && createPortal(
+            <div
+              ref={menuRef}
+              className={cx("action-menu", "reminder-actions-menu", menuPosition.above && "reminder-actions-menu-above")}
+              role="menu"
+              style={{ top: menuPosition.top, left: menuPosition.left }}
+            >
+              <button type="button" role="menuitem" onClick={() => { setOpen(false); onEdit(); }}><Pencil size={15} /> Edit reminder</button>
+              <button type="button" role="menuitem" onClick={() => { setOpen(false); onToggle(); }}><span className="menu-status-dot" />{reminder.isActive ? "Pause reminder" : "Activate reminder"}</button>
+              <button type="button" role="menuitem" className="menu-danger" onClick={() => { setOpen(false); onDelete(); }}><Trash2 size={15} /> Delete reminder</button>
+            </div>,
+            document.body,
+          )}
         </div>
       </td>
     </tr>
   );
 }
 
-function ordinal(day: number) {
-  if (day > 10 && day < 14) return "th";
-  return ["th", "st", "nd", "rd"][day % 10] || "th";
-}

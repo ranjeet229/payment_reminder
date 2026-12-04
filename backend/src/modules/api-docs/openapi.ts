@@ -63,6 +63,9 @@ export const openApiDocument = {
                   "SESSION_EXPIRED",
                   "INVALID_CREDENTIALS",
                   "EMAIL_ALREADY_REGISTERED",
+                  "SMS_PHONE_REQUIRED",
+                  "EMAIL_PROVIDER_NOT_CONFIGURED",
+                  "SMS_PROVIDER_NOT_CONFIGURED",
                   "AUTH_RATE_LIMITED",
                   "RATE_LIMITED",
                   "DATABASE_UNAVAILABLE",
@@ -87,7 +90,20 @@ export const openApiDocument = {
         required: ["title", "category", "amount", "currency", "dueDay"],
         properties: {
           title: { type: "string", example: "House Rent" },
-          category: { type: "string", enum: ["STAFF", "BILL"] },
+          category: {
+            type: "string",
+            enum: [
+              "STAFF",
+              "BILL",
+              "RENT",
+              "UTILITIES",
+              "EDUCATION",
+              "INSURANCE",
+              "LOAN",
+              "SUBSCRIPTION",
+              "OTHER",
+            ],
+          },
           amount: { type: "number", example: 25000 },
           currency: { type: "string", example: "INR" },
           dueDay: { type: "integer", minimum: 1, maximum: 31 },
@@ -107,7 +123,20 @@ export const openApiDocument = {
         minProperties: 1,
         properties: {
           title: { type: "string", minLength: 1, maxLength: 120 },
-          category: { type: "string", enum: ["STAFF", "BILL"] },
+          category: {
+            type: "string",
+            enum: [
+              "STAFF",
+              "BILL",
+              "RENT",
+              "UTILITIES",
+              "EDUCATION",
+              "INSURANCE",
+              "LOAN",
+              "SUBSCRIPTION",
+              "OTHER",
+            ],
+          },
           amount: { type: "number", minimum: 0 },
           currency: {
             type: "string",
@@ -201,7 +230,20 @@ export const openApiDocument = {
           {
             in: "query",
             name: "category",
-            schema: { type: "string", enum: ["STAFF", "BILL"] },
+            schema: {
+              type: "string",
+              enum: [
+                "STAFF",
+                "BILL",
+                "RENT",
+                "UTILITIES",
+                "EDUCATION",
+                "INSURANCE",
+                "LOAN",
+                "SUBSCRIPTION",
+                "OTHER",
+              ],
+            },
           },
           { in: "query", name: "isActive", schema: { type: "boolean" } },
           {
@@ -293,14 +335,27 @@ export const openApiDocument = {
     "/api/v1/reminders/{id}/mark-paid": {
       parameters: [idParameter],
       post: {
-        summary: "Mark the nearest unpaid occurrence paid",
-        responses: { "200": ok, "404": error },
+        summary: "Mark an occurrence paid (nearest unpaid occurrence if omitted)",
+        requestBody: {
+          required: false,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: {
+                  occurrenceId: { type: "string", pattern: "^[a-fA-F0-9]{24}$" },
+                },
+              },
+            },
+          },
+        },
+        responses: { "200": ok, "400": error, "404": error },
       },
     },
     "/api/v1/reminders/{id}/snooze": {
       parameters: [idParameter],
       post: {
-        summary: "Snooze the next pending occurrence",
+        summary: "Snooze an occurrence (next pending occurrence if omitted)",
         requestBody: {
           required: true,
           content: {
@@ -314,6 +369,7 @@ export const openApiDocument = {
                     minimum: 1,
                     maximum: 10080,
                   },
+                  occurrenceId: { type: "string", pattern: "^[a-fA-F0-9]{24}$" },
                 },
               },
             },
@@ -356,14 +412,65 @@ export const openApiDocument = {
                 type: "object",
                 properties: {
                   emailEnabled: { type: "boolean" },
-                  pushEnabled: { type: "boolean" },
+                  smsEnabled: { type: "boolean" },
                   inAppEnabled: { type: "boolean" },
+                  phoneNumber: {
+                    type: "string",
+                    nullable: true,
+                    pattern: "^\\+[1-9]\\d{7,14}$",
+                    example: "+14155552671",
+                  },
                 },
               },
             },
           },
         },
+        responses: { "200": ok, "400": error, "503": error },
+      },
+    },
+    "/api/v1/users/notifications": {
+      get: {
+        summary: "List in-app payment notifications",
+        parameters: [
+          {
+            in: "query",
+            name: "limit",
+            schema: { type: "integer", minimum: 1, maximum: 100, default: 50 },
+          },
+        ],
         responses: { "200": ok, "400": error },
+      },
+    },
+    "/api/v1/users/notifications/stream": {
+      get: {
+        summary: "Stream new in-app notification events",
+        responses: {
+          "200": {
+            description:
+              "Server-sent events; emits a notification event when a new alert is created.",
+          },
+          "401": error,
+        },
+      },
+    },
+    "/api/v1/users/notifications/read-all": {
+      patch: {
+        summary: "Mark all in-app notifications as read",
+        responses: { "200": ok },
+      },
+    },
+    "/api/v1/users/notifications/{id}/read": {
+      parameters: [idParameter],
+      patch: {
+        summary: "Mark one in-app notification as read",
+        responses: { "200": ok, "400": error, "404": error },
+      },
+    },
+    "/api/v1/users/notifications/{id}": {
+      parameters: [idParameter],
+      delete: {
+        summary: "Delete one in-app notification",
+        responses: { "200": ok, "400": error, "404": error },
       },
     },
     "/api/v1/users/me": {

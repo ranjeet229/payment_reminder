@@ -10,6 +10,11 @@ services:
       MONGODB_URI: mongodb://mongo:27017/payment_reminders
       SCHEDULER_ENABLED: "true"
       SCHEDULING_HORIZON_DAYS: ${SCHEDULING_HORIZON_DAYS:-60}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-}
+      TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
+      TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
+      TWILIO_FROM_NUMBER: ${TWILIO_FROM_NUMBER:-}
     depends_on:
       mongo:
         condition: service_healthy

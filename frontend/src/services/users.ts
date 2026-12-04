@@ -1,4 +1,8 @@
-import type { ApiEnvelope, NotificationPreferences } from "../types";
+import type {
+  ApiEnvelope,
+  NotificationPreferencesUpdate,
+  NotificationSettings,
+} from "../types";
 import { api } from "./api";
 
 export const usersService = {
@@ -8,16 +12,16 @@ export const usersService = {
     >("/users/me");
     return response.data.data;
   },
-  async preferences(): Promise<NotificationPreferences> {
-    const response = await api.get<ApiEnvelope<NotificationPreferences>>(
+  async preferences(): Promise<NotificationSettings> {
+    const response = await api.get<ApiEnvelope<NotificationSettings>>(
       "/users/preferences",
     );
     return response.data.data;
   },
   async updatePreferences(
-    preferences: Partial<NotificationPreferences>,
-  ): Promise<NotificationPreferences> {
-    const response = await api.patch<ApiEnvelope<NotificationPreferences>>(
+    preferences: NotificationPreferencesUpdate,
+  ): Promise<NotificationSettings> {
+    const response = await api.patch<ApiEnvelope<NotificationSettings>>(
       "/users/preferences",
       preferences,
     );

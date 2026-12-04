@@ -15,6 +15,7 @@ import {
 import {
   createReminderSchema,
   listQuerySchema,
+  markPaidSchema,
   snoozeSchema,
   statusSchema,
   updateReminderSchema,
@@ -245,7 +246,9 @@ reminderRouter.patch(
 
 reminderRouter.post(
   "/:id/mark-paid",
+  validateBody(markPaidSchema),
   asyncHandler(async (req, res) => {
+    const { occurrenceId } = markPaidSchema.parse(req.body) ?? {};
     const reminder = await Reminder.findOne(
       ownedReminderQuery(req, req.params.id),
     ).select("_id");
@@ -256,6 +259,7 @@ reminderRouter.post(
         reminderId: reminder._id,
         userId: req.userId,
         status: { $in: ["PENDING", "SNOOZED", "SENT", "FAILED"] },
+        ...(occurrenceId ? { _id: assertObjectId(occurrenceId) } : {}),
       },
       { $set: { status: "PAID", paidAt: new Date(), snoozedUntil: null } },
       { new: true, sort: { dueDate: 1 } },
@@ -274,7 +278,7 @@ reminderRouter.post(
   "/:id/snooze",
   validateBody(snoozeSchema),
   asyncHandler(async (req, res) => {
-    const { durationMinutes } = snoozeSchema.parse(req.body);
+    const { durationMinutes, occurrenceId } = snoozeSchema.parse(req.body);
     const reminder = await Reminder.findOne(
       ownedReminderQuery(req, req.params.id),
     ).select("_id");
@@ -288,6 +292,7 @@ reminderRouter.post(
         reminderId: reminder._id,
         userId: req.userId,
         status: { $in: ["PENDING", "SNOOZED"] },
+        ...(occurrenceId ? { _id: assertObjectId(occurrenceId) } : {}),
       },
       { $set: { status: "SNOOZED", snoozedUntil, scheduledAt: snoozedUntil } },
       { new: true, sort: { dueDate: 1 } },

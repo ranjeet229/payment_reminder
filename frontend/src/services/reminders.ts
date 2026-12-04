@@ -71,16 +71,17 @@ export const remindersService = {
     );
     return response.data.data;
   },
-  async markPaid(id: string) {
+  async markPaid(id: string, occurrenceId?: string) {
     const response = await api.post<ApiEnvelope<Occurrence>>(
       `/reminders/${id}/mark-paid`,
+      occurrenceId ? { occurrenceId } : undefined,
     );
     return response.data.data;
   },
-  async snooze(id: string, durationMinutes: number) {
+  async snooze(id: string, durationMinutes: number, occurrenceId?: string) {
     const response = await api.post<ApiEnvelope<Occurrence>>(
       `/reminders/${id}/snooze`,
-      { durationMinutes },
+      { durationMinutes, ...(occurrenceId ? { occurrenceId } : {}) },
     );
     return response.data.data;
   },
@@ -110,8 +111,8 @@ export async function fetchPaymentHistory(): Promise<
   import("../types").PaymentHistoryRow[]
 > {
   const reminders = await fetchAllReminders();
-
   const rows: import("../types").PaymentHistoryRow[] = [];
+  const now = new Date();
   const batchSize = 8;
   for (let start = 0; start < reminders.length; start += batchSize) {
     const batch = reminders.slice(start, start + batchSize);
@@ -128,7 +129,14 @@ export async function fetchPaymentHistory(): Promise<
           .reverse()
           .map((notification) => [notification.occurrenceId, notification]),
       );
+      const today = dateKeyInTimezone(now, reminder.timezone);
       for (const occurrence of history.occurrences) {
+        if (
+          occurrence.dueDateKey > today &&
+          ["PENDING", "PROCESSING", "SNOOZED"].includes(occurrence.status)
+        ) {
+          continue;
+        }
         rows.push({
           reminder,
           occurrence,
@@ -142,4 +150,20 @@ export async function fetchPaymentHistory(): Promise<
       new Date(b.occurrence.dueDate).getTime() -
       new Date(a.occurrence.dueDate).getTime(),
   );
+}
+
+function dateKeyInTimezone(date: Date, timezone: string): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: timezone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const year = parts.find((part) => part.type === "year")?.value;
+  const month = parts.find((part) => part.type === "month")?.value;
+  const day = parts.find((part) => part.type === "day")?.value;
+  if (!year || !month || !day) {
+    throw new Error(`Unable to determine the current date in ${timezone}`);
+  }
+  return `${year}-${month}-${day}`;
 }

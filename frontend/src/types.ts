@@ -1,4 +1,15 @@
-export type ReminderCategory = "STAFF" | "BILL";
+export const REMINDER_CATEGORIES = [
+  "STAFF",
+  "BILL",
+  "RENT",
+  "UTILITIES",
+  "EDUCATION",
+  "INSURANCE",
+  "LOAN",
+  "SUBSCRIPTION",
+  "OTHER",
+] as const;
+export type ReminderCategory = (typeof REMINDER_CATEGORIES)[number];
 export type OccurrenceStatus =
   | "PENDING"
   | "PROCESSING"
@@ -40,7 +51,7 @@ export interface Occurrence {
 export interface NotificationLog {
   _id: string;
   occurrenceId: string;
-  channel: "MOCK" | "EMAIL" | "PUSH";
+  channel: "MOCK" | "EMAIL" | "SMS" | "PUSH";
   provider: string;
   status: "SUCCESS" | "RETRYING" | "FAILED";
   error?: string | null;
@@ -66,8 +77,37 @@ export interface PaymentHistoryRow {
 
 export interface NotificationPreferences {
   emailEnabled: boolean;
-  pushEnabled: boolean;
+  smsEnabled: boolean;
   inAppEnabled: boolean;
+}
+
+export interface NotificationSettings extends NotificationPreferences {
+  phoneNumber: string | null;
+  emailConfigured: boolean;
+  smsConfigured: boolean;
+}
+
+export interface NotificationPreferencesUpdate
+  extends Partial<NotificationPreferences> {
+  phoneNumber?: string | null;
+}
+
+export interface InAppNotification {
+  _id: string;
+  type?: "SYSTEM" | "ALERT";
+  reminderId: string;
+  occurrenceId: string;
+  reminderTitle: string;
+  amount: number;
+  currency: string;
+  dueDateKey: string;
+  createdAt: string;
+  readAt: string | null;
+}
+
+export interface InAppNotificationInbox {
+  items: InAppNotification[];
+  unreadCount: number;
 }
 
 export interface ApiEnvelope<T> {

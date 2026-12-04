@@ -6,9 +6,14 @@ import { Reminder } from "../../src/models/reminder";
 import { ReminderOccurrence } from "../../src/models/reminder-occurrence";
 import { User } from "../../src/models/user";
 import { NotificationLog } from "../../src/models/notification-log";
+import { InAppNotification } from "../../src/models/in-app-notification";
 import { AuthSession } from "../../src/models/auth-session";
 import { generateOccurrences } from "../../src/modules/reminders/occurrence-service";
 import { processOccurrence } from "../../src/modules/notifications/processor";
+import {
+  publishNotificationChange,
+  subscribeToNotificationEvents,
+} from "../../src/modules/notifications/stream";
 import { hashPassword } from "../../src/modules/auth/password";
 import * as notificationProviders from "../../src/modules/notifications/providers";
 
@@ -35,6 +40,7 @@ beforeAll(async () => {
     Reminder.init(),
     ReminderOccurrence.init(),
     AuthSession.init(),
+    InAppNotification.init(),
   ]);
 });
 
@@ -58,6 +64,7 @@ afterEach(async () => {
   await Promise.all([
     Reminder.deleteMany({}),
     ReminderOccurrence.deleteMany({}),
+    InAppNotification.deleteMany({}),
     NotificationLog.deleteMany({}),
     AuthSession.deleteMany({}),
     User.deleteMany({}),
@@ -71,6 +78,28 @@ afterAll(async () => {
 
 describe("reminder API", () => {
   const app = createApp();
+
+  it("publishes notification events only to matching connected users", () => {
+    const firstUserListener = jest.fn();
+    const secondUserListener = jest.fn();
+    const unsubscribe = subscribeToNotificationEvents(
+      "first-user",
+      firstUserListener,
+    );
+    const unsubscribeSecondUser = subscribeToNotificationEvents(
+      "second-user",
+      secondUserListener,
+    );
+
+    publishNotificationChange("first-user");
+    expect(firstUserListener).toHaveBeenCalledTimes(1);
+    expect(secondUserListener).not.toHaveBeenCalled();
+
+    unsubscribe();
+    unsubscribeSecondUser();
+    publishNotificationChange("first-user");
+    expect(firstUserListener).toHaveBeenCalledTimes(1);
+  });
 
   it("registers, signs in, protects API routes, and revokes sessions on logout", async () => {
     await request(app).get("/api/v1/reminders").expect(401);
@@ -144,6 +173,45 @@ describe("reminder API", () => {
     await agent.get("/api/v1/reminders/upcoming").expect(200);
     await agent.delete(`/api/v1/reminders/${id}`).expect(200);
     await agent.get(`/api/v1/reminders/${id}`).expect(404);
+  });
+
+  it("accepts and filters reminders in the Other category", async () => {
+    const created = await agent
+      .post("/api/v1/reminders")
+      .send({ ...body, category: "OTHER" })
+      .expect(201);
+    expect(created.body.data.category).toBe("OTHER");
+
+    const list = await agent
+      .get("/api/v1/reminders?category=OTHER")
+      .expect(200);
+    expect(list.body.data.pagination.total).toBe(1);
+  });
+
+  it("applies payment actions to the selected occurrence", async () => {
+    const created = await agent.post("/api/v1/reminders").send(body).expect(201);
+    const reminderId = created.body.data._id as string;
+    const history = await agent
+      .get(`/api/v1/reminders/${reminderId}/history?limit=100`)
+      .expect(200);
+    const pending = history.body.data.occurrences.filter(
+      (occurrence: { status: string }) => occurrence.status === "PENDING",
+    );
+    expect(pending.length).toBeGreaterThan(1);
+
+    const paidTarget = pending[0];
+    const paid = await agent
+      .post(`/api/v1/reminders/${reminderId}/mark-paid`)
+      .send({ occurrenceId: paidTarget._id })
+      .expect(200);
+    expect(paid.body.data._id).toBe(paidTarget._id);
+
+    const snoozeTarget = pending[1];
+    const snoozed = await agent
+      .post(`/api/v1/reminders/${reminderId}/snooze`)
+      .send({ durationMinutes: 45, occurrenceId: snoozeTarget._id })
+      .expect(200);
+    expect(snoozed.body.data._id).toBe(snoozeTarget._id);
   });
 
   it("rejects invalid requests and prevents reading another user's reminder", async () => {
@@ -222,6 +290,9 @@ describe("reminder API", () => {
         status: "PENDING",
       }),
     ).toBeGreaterThan(0);
+    jest
+      .spyOn(notificationProviders, "isEmailProviderConfigured")
+      .mockReturnValue(true);
     const preferences = await agent
       .patch("/api/v1/users/preferences")
       .send({ emailEnabled: true })
@@ -231,6 +302,13 @@ describe("reminder API", () => {
   });
 
   it("records a retryable provider failure without marking the occurrence sent", async () => {
+    jest
+      .spyOn(notificationProviders, "isEmailProviderConfigured")
+      .mockReturnValue(true);
+    await agent
+      .patch("/api/v1/users/preferences")
+      .send({ emailEnabled: true })
+      .expect(200);
     const reminder = await Reminder.create({ ...body, userId: demoUserId });
     const occurrence = await ReminderOccurrence.create({
       reminderId: reminder._id,
@@ -249,7 +327,7 @@ describe("reminder API", () => {
       .spyOn(notificationProviders, "getNotificationProvider")
       .mockReturnValue({
         name: "test-provider",
-        channel: "MOCK",
+        channel: "EMAIL",
         send,
       });
 
@@ -263,6 +341,220 @@ describe("reminder API", () => {
         status: "RETRYING",
       }),
     ).toBe(1);
+    expect(
+      await InAppNotification.countDocuments({
+        occurrenceId: occurrence._id,
+      }),
+    ).toBe(1);
+  });
+
+  it("validates and saves an SMS number before enabling SMS delivery", async () => {
+    const smsConfigured = jest
+      .spyOn(notificationProviders, "isSmsProviderConfigured")
+      .mockReturnValue(false);
+    const initial = await agent.get("/api/v1/users/preferences").expect(200);
+    expect(initial.body.data.smsEnabled).toBe(false);
+    expect(initial.body.data.phoneNumber).toBeNull();
+
+    const missingNumber = await agent
+      .patch("/api/v1/users/preferences")
+      .send({ smsEnabled: true })
+      .expect(400);
+    expect(missingNumber.body.error.code).toBe("SMS_PHONE_REQUIRED");
+
+    await agent
+      .patch("/api/v1/users/preferences")
+      .send({ phoneNumber: "4155552671" })
+      .expect(400);
+
+    const savedNumber = await agent
+      .patch("/api/v1/users/preferences")
+      .send({ phoneNumber: "+14155552671" })
+      .expect(200);
+    expect(savedNumber.body.data.phoneNumber).toBe("+14155552671");
+    expect(savedNumber.body.data.smsEnabled).toBe(false);
+
+    await agent
+      .patch("/api/v1/users/preferences")
+      .send({ smsEnabled: true })
+      .expect(503);
+
+    smsConfigured.mockReturnValue(true);
+    const enabled = await agent
+      .patch("/api/v1/users/preferences")
+      .send({ smsEnabled: true })
+      .expect(200);
+    expect(enabled.body.data.smsEnabled).toBe(true);
+  });
+
+  it("delivers enabled email and SMS channels and retries only a failed channel", async () => {
+    jest
+      .spyOn(notificationProviders, "isEmailProviderConfigured")
+      .mockReturnValue(true);
+    jest
+      .spyOn(notificationProviders, "isSmsProviderConfigured")
+      .mockReturnValue(true);
+    await agent
+      .patch("/api/v1/users/preferences")
+      .send({ phoneNumber: "+14155552671" })
+      .expect(200);
+    await agent
+      .patch("/api/v1/users/preferences")
+      .send({ emailEnabled: true, smsEnabled: true })
+      .expect(200);
+
+    const sendEmail = jest.fn().mockResolvedValue(undefined);
+    const sendSms = jest
+      .fn()
+      .mockRejectedValueOnce(new Error("temporary SMS outage"))
+      .mockResolvedValue(undefined);
+    jest
+      .spyOn(notificationProviders, "getNotificationProvider")
+      .mockImplementation((channel) =>
+        channel === "EMAIL"
+          ? { name: "test-email", channel, send: sendEmail }
+          : { name: "test-sms", channel, send: sendSms },
+      );
+
+    const reminder = await Reminder.create({ ...body, userId: demoUserId });
+    const occurrence = await ReminderOccurrence.create({
+      reminderId: reminder._id,
+      userId: reminder.userId,
+      dueDate: new Date("2099-01-15T00:00:00.000Z"),
+      dueDateKey: "2099-01-15",
+      scheduledAt: new Date(),
+      status: "PROCESSING",
+      attemptCount: 1,
+      processingStartedAt: new Date(),
+    });
+
+    await processOccurrence(occurrence._id);
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    expect(sendSms).toHaveBeenCalledTimes(1);
+    expect(sendEmail.mock.calls[0][0].email).toBe("test@example.local");
+    expect(sendSms.mock.calls[0][0].phoneNumber).toBe("+14155552671");
+    expect(
+      await InAppNotification.countDocuments({ occurrenceId: occurrence._id }),
+    ).toBe(1);
+    expect((await ReminderOccurrence.findById(occurrence._id))?.status).toBe(
+      "PENDING",
+    );
+
+    await ReminderOccurrence.updateOne(
+      { _id: occurrence._id },
+      {
+        $set: {
+          status: "PROCESSING",
+          attemptCount: 2,
+          scheduledAt: new Date(),
+          processingStartedAt: new Date(),
+        },
+      },
+    );
+    await processOccurrence(occurrence._id);
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    expect(sendSms).toHaveBeenCalledTimes(2);
+    expect((await ReminderOccurrence.findById(occurrence._id))?.status).toBe(
+      "SENT",
+    );
+  });
+
+  it("creates in-app alerts and supports reading them", async () => {
+    const reminder = await Reminder.create({ ...body, userId: demoUserId });
+    const createProcessingOccurrence = (dueDateKey: string) =>
+      ReminderOccurrence.create({
+        reminderId: reminder._id,
+        userId: reminder.userId,
+        dueDate: new Date("2099-01-15T00:00:00.000Z"),
+        dueDateKey,
+        scheduledAt: new Date(),
+        status: "PROCESSING",
+        attemptCount: 1,
+        processingStartedAt: new Date(),
+      });
+
+    const firstOccurrence = await createProcessingOccurrence("2099-01-15");
+    const secondOccurrence = await createProcessingOccurrence("2099-02-15");
+    const notificationListener = jest.fn();
+    const unsubscribe = subscribeToNotificationEvents(
+      demoUserId,
+      notificationListener,
+    );
+    try {
+      await processOccurrence(firstOccurrence._id);
+      await processOccurrence(secondOccurrence._id);
+    } finally {
+      unsubscribe();
+    }
+    expect(notificationListener).toHaveBeenCalledTimes(2);
+
+    const inbox = await agent.get("/api/v1/users/notifications").expect(200);
+    expect(inbox.body.data.unreadCount).toBe(2);
+    expect(inbox.body.data.items).toHaveLength(2);
+
+    const read = await agent
+      .patch(`/api/v1/users/notifications/${inbox.body.data.items[0]._id}/read`)
+      .expect(200);
+    expect(read.body.data.readAt).toBeTruthy();
+
+    const markAll = await agent
+      .patch("/api/v1/users/notifications/read-all")
+      .expect(200);
+    expect(markAll.body.data.updated).toBe(1);
+    const clearedInbox = await agent
+      .get("/api/v1/users/notifications")
+      .expect(200);
+    expect(clearedInbox.body.data.unreadCount).toBe(0);
+
+    await agent
+      .patch("/api/v1/users/preferences")
+      .send({ inAppEnabled: false })
+      .expect(200);
+    const disabledOccurrence = await createProcessingOccurrence("2099-03-15");
+    await processOccurrence(disabledOccurrence._id);
+    expect(
+      await InAppNotification.countDocuments({ userId: demoUserId }),
+    ).toBe(2);
+  });
+
+  it("deletes only the authenticated user's in-app notification", async () => {
+    const reminder = await Reminder.create({ ...body, userId: demoUserId });
+    const occurrence = await ReminderOccurrence.create({
+      reminderId: reminder._id,
+      userId: reminder.userId,
+      dueDate: new Date("2099-01-15T00:00:00.000Z"),
+      dueDateKey: "2099-01-15",
+      scheduledAt: new Date(),
+      status: "PROCESSING",
+      attemptCount: 1,
+      processingStartedAt: new Date(),
+    });
+    await processOccurrence(occurrence._id);
+    const inbox = await agent.get("/api/v1/users/notifications").expect(200);
+    const notificationId = inbox.body.data.items[0]._id as string;
+
+    const otherAgent = request.agent(createApp());
+    await otherAgent
+      .post("/api/v1/auth/signup")
+      .send({
+        name: "Other User",
+        email: "other@example.local",
+        password: "other-password-123",
+      })
+      .expect(201);
+    await otherAgent
+      .delete(`/api/v1/users/notifications/${notificationId}`)
+      .expect(404);
+    expect(await InAppNotification.countDocuments({ _id: notificationId })).toBe(1);
+
+    await agent
+      .delete(`/api/v1/users/notifications/${notificationId}`)
+      .expect(200, { success: true, data: { deleted: true } });
+    const clearedInbox = await agent
+      .get("/api/v1/users/notifications")
+      .expect(200);
+    expect(clearedInbox.body.data.items).toHaveLength(0);
+    expect(clearedInbox.body.data.unreadCount).toBe(0);
   });
 
   it("rejects a non-IANA timezone", async () => {

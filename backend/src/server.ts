@@ -7,6 +7,7 @@ import { startScheduler } from "./modules/scheduler/scheduler";
 import { Reminder } from "./models/reminder";
 import { ReminderOccurrence } from "./models/reminder-occurrence";
 import { NotificationLog } from "./models/notification-log";
+import { InAppNotification } from "./models/in-app-notification";
 import { AuthSession } from "./models/auth-session";
 import { log } from "./shared/logger";
 
@@ -17,6 +18,7 @@ async function start(): Promise<void> {
     Reminder.init(),
     ReminderOccurrence.init(),
     NotificationLog.init(),
+    InAppNotification.init(),
     AuthSession.init(),
   ]);
   const app = createApp();

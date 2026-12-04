@@ -50,7 +50,7 @@ export default function HistoryPage() {
       <PageHeader
         eyebrow="YOUR RECORD"
         title="Payment history"
-        description="See what was paid, what’s pending, and how notifications were delivered."
+        description="Review payments due through today and notification delivery. Future scheduled payments are on Upcoming."
       />
       <section className="panel history-panel">
         <div className="history-toolbar">
@@ -102,7 +102,7 @@ export default function HistoryPage() {
         ) : (
           <EmptyState
             title={search || status !== "ALL" ? "No matching payment records" : "No payment history yet"}
-            description={search || status !== "ALL" ? "Try a different search or status filter." : "Payment occurrences and delivery attempts will appear here as they’re scheduled."}
+            description={search || status !== "ALL" ? "Try a different search or status filter." : "Payment activity appears here as occurrences become due. Future schedules are listed in Upcoming."}
           />
         )}
       </section>

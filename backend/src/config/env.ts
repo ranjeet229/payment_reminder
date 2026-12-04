@@ -1,5 +1,14 @@
 import { z } from "zod";
 
+const optionalE164PhoneNumber = z
+  .string()
+  .trim()
+  .default("")
+  .refine(
+    (value) => value === "" || /^\+[1-9]\d{7,14}$/.test(value),
+    "TWILIO_FROM_NUMBER must use international E.164 format",
+  );
+
 const envSchema = z.object({
   NODE_ENV: z
     .enum(["development", "test", "production"])
@@ -18,6 +27,11 @@ const envSchema = z.object({
   SCHEDULING_HORIZON_DAYS: z.coerce.number().int().min(1).max(366).default(60),
   MAX_NOTIFICATION_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(5),
   PROCESSING_LEASE_SECONDS: z.coerce.number().int().min(30).default(300),
+  RESEND_API_KEY: z.string().trim().default(""),
+  RESEND_FROM_EMAIL: z.string().trim().default(""),
+  TWILIO_ACCOUNT_SID: z.string().trim().default(""),
+  TWILIO_AUTH_TOKEN: z.string().trim().default(""),
+  TWILIO_FROM_NUMBER: optionalE164PhoneNumber,
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
   RATE_LIMIT_MAX: z.coerce.number().int().positive().default(120),
 }).transform((values) => ({

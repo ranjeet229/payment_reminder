@@ -67,6 +67,9 @@ function MonthlyCommitments({ reminders }: { reminders: Reminder[] }) {
       household: currencyReminders
         .filter((reminder) => reminder.category === "BILL")
         .reduce((sum, reminder) => sum + reminder.amount, 0),
+      other: currencyReminders
+        .filter((reminder) => reminder.category !== "STAFF" && reminder.category !== "BILL")
+        .reduce((sum, reminder) => sum + reminder.amount, 0),
     };
   });
   const staff = reminders
@@ -75,12 +78,16 @@ function MonthlyCommitments({ reminders }: { reminders: Reminder[] }) {
   const household = reminders
     .filter((reminder) => reminder.isActive && reminder.category === "BILL")
     .reduce((sum, reminder) => sum + reminder.amount, 0);
+  const other = reminders
+    .filter((reminder) => reminder.isActive && reminder.category !== "STAFF" && reminder.category !== "BILL")
+    .reduce((sum, reminder) => sum + reminder.amount, 0);
   const currency = currencies[0] ?? "INR";
   const chartData = [
     { name: "Staff", amount: staff },
     { name: "Household", amount: household },
+    { name: "Other", amount: other },
   ];
-  const total = staff + household;
+  const total = staff + household + other;
   return (
     <section className="panel commitment-panel">
       <div className="panel-heading">
@@ -98,6 +105,7 @@ function MonthlyCommitments({ reminders }: { reminders: Reminder[] }) {
               <strong>{amounts.currency}</strong>
               <span>Staff <b>{formatMoney(amounts.staff, amounts.currency)}</b></span>
               <span>Household <b>{formatMoney(amounts.household, amounts.currency)}</b></span>
+              <span>Other <b>{formatMoney(amounts.other, amounts.currency)}</b></span>
             </div>
           ))}
         </div>
@@ -113,7 +121,7 @@ function MonthlyCommitments({ reminders }: { reminders: Reminder[] }) {
               </defs>
               <CartesianGrid vertical={false} stroke="#edf0f5" />
               <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: "#8790a0", fontSize: 12 }} />
-              <YAxis axisLine={false} tickLine={false} tick={{ fill: "#8790a0", fontSize: 11 }} />
+              <YAxis axisLine={false} tickLine={false} tick={{ fill: "#8790a0", fontSize: 12 }} />
               <Tooltip formatter={(value) => formatMoney(Number(value), currency)} />
               <Area type="monotone" dataKey="amount" stroke="#4568e8" fill="url(#staffFill)" strokeWidth={2.5} />
             </AreaChart>
@@ -125,6 +133,7 @@ function MonthlyCommitments({ reminders }: { reminders: Reminder[] }) {
       <div className="chart-legend">
         <span><i className="legend-dot legend-blue" />Staff <strong>{formatMoney(staff, currency)}</strong></span>
         <span><i className="legend-dot legend-violet" />Household <strong>{formatMoney(household, currency)}</strong></span>
+        <span><i className="legend-dot legend-amber" />Other <strong>{formatMoney(other, currency)}</strong></span>
       </div>
     </section>
   );

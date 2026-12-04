@@ -1,6 +1,16 @@
 import { Schema, model } from "mongoose";
 
-export const reminderCategories = ["STAFF", "BILL"] as const;
+export const reminderCategories = [
+  "STAFF",
+  "BILL",
+  "RENT",
+  "UTILITIES",
+  "EDUCATION",
+  "INSURANCE",
+  "LOAN",
+  "SUBSCRIPTION",
+  "OTHER",
+] as const;
 export type ReminderCategory = (typeof reminderCategories)[number];
 
 const reminderSchema = new Schema(

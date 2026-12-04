@@ -1,13 +1,13 @@
 # Monthly Payment Reminder System
 
-A runnable TypeScript/Express API for recurring monthly payments. MongoDB is the primary store; monthly occurrences are persisted and claimed atomically. This is a modular monolith intended for a clear local demonstration, not a claim of production email or push delivery.
+A runnable TypeScript/Express API for recurring monthly payments. MongoDB is the primary store; monthly occurrences are persisted and claimed atomically. Reminder alerts can be delivered in-app, by email through Resend, and by SMS through Twilio when provider credentials are configured.
 
 ## Features
 
 - Reminder CRUD, category/active/search filters, pagination, sorting, soft deletion, and activation.
 - Monthly occurrences with month-end clamping, IANA timezones, snoozing, payment marking, and delivery history.
 - Zod request validation, per-user ownership filters, rate limiting, consistent errors, and Swagger UI.
-- MongoDB-backed scheduler with atomic claims, stale-claim leases, bounded retries, and mock provider logs.
+- MongoDB-backed scheduler with atomic claims, stale-claim leases, bounded retries, and per-channel delivery logs.
 - Demo seed data for cook, cleaner, driver, dog walker, rent, and electricity payments.
 
 ## Technology choices
@@ -31,7 +31,7 @@ In the MVP, the scheduler runs in the API process. For production, run it as a s
 
 ## Data model and indexes
 
-- `User`: name, unique normalized email, timezone, and notification preferences.
+- `User`: name, unique normalized email, timezone, notification preferences, and an optional SMS phone number (E.164; excluded from general profile reads).
 - `Reminder`: owner, title, `STAFF`/`BILL`, amount/currency, due day, lead time, local notification time/timezone, active/deleted state.
 - `ReminderOccurrence`: owner/reminder, UTC due timestamp, local calendar `dueDateKey` (`yyyy-MM-dd`), UTC scheduled timestamp, state and processing/retry fields.
 - `NotificationLog`: occurrence/owner, channel/provider, attempt outcome, error, and timestamp.
@@ -65,8 +65,8 @@ Base path: `/api/v1`; all responses use `{ "success": true, "data": ... }` or `{
 | POST   | `/auth/signin`             | Verify credentials and set an HTTP-only session cookie                                  |
 | POST   | `/auth/logout`             | Revoke the current session                                                              |
 | GET    | `/users/me`                | Read the signed-in user's profile                                                        |
-| GET    | `/users/preferences`       | Read email/push/in-app preferences                                                       |
-| PATCH  | `/users/preferences`       | Update email/push/in-app preferences                                                     |
+| GET    | `/users/preferences`       | Read email/SMS/in-app preferences, saved phone number, and provider readiness             |
+| PATCH  | `/users/preferences`       | Update preferences and save an SMS phone number in E.164 format                           |
 | GET    | `/health`                  | Liveness                                                                                 |
 | GET    | `/ready`                   | Readiness including Mongo connectivity                                                   |
 
@@ -88,7 +88,9 @@ The local scheduler scans a rotating bounded batch of up to 500 active reminders
 
 ## Notification reliability
 
-`MockNotificationProvider` writes structured logs and does not send email or push. `EmailNotificationProvider` and `PushNotificationProvider` are replaceable interfaces. Retry delay is exponential (30 seconds base, capped at one hour), with a configurable maximum attempt count (default 5); exhausted/permanent failures become `FAILED` and are visible in history as the MVP dead-letter state.
+The scheduler creates the in-app alert and concurrently sends enabled external channels. Email is sent by Resend using the account email; SMS is sent by Twilio to the user's saved E.164 phone number. Configure `RESEND_API_KEY` and a verified `RESEND_FROM_EMAIL`, plus `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and an SMS-enabled `TWILIO_FROM_NUMBER` in the backend environment. Provider credentials are never sent to the frontend. Enabled delivery channels are logged separately, and a successful channel is not resent when another channel is retried.
+
+Retry delay is exponential (30 seconds base, capped at one hour), with a configurable maximum attempt count (default 5); exhausted/permanent failures become `FAILED` and are visible in history as the MVP dead-letter state. Delivery remains at-least-once if a provider accepts a message but the process crashes before its success log is stored.
 
 Assume at-least-once processing, not exactly-once delivery. A provider might accept a message and the worker could crash before it stores `SENT`; lease recovery will then retry and a duplicate could be delivered. A provider-supported idempotency key based on the occurrence ID reduces that risk. Persist a transactional outbox and use SQS or BullMQ + Redis in production to durably hand off work; queue consumers still need idempotent state transitions.
 
@@ -116,7 +118,7 @@ Or start the containerized app and MongoDB:
 docker compose up --build
 ```
 
-The API listens at `http://localhost:3000`. Create an account through the frontend or `POST /api/v1/auth/signup`; the server no longer creates a shared demo user. Keep `.env` local because it may contain database credentials; `.gitignore` excludes it. Main environment variables: `MONGODB_URI`, `PORT`, `SESSION_COOKIE_SECURE`, `SCHEDULER_ENABLED`, `SCHEDULER_INTERVAL_CRON`, `SCHEDULING_HORIZON_DAYS`, `MAX_NOTIFICATION_ATTEMPTS`, and `PROCESSING_LEASE_SECONDS`.
+The API listens at `http://localhost:3000`. Create an account through the frontend or `POST /api/v1/auth/signup`; the server no longer creates a shared demo user. Keep `.env` local because it may contain database credentials; `.gitignore` excludes it. Main environment variables: `MONGODB_URI`, `PORT`, `SESSION_COOKIE_SECURE`, `SCHEDULER_ENABLED`, `SCHEDULER_INTERVAL_CRON`, `SCHEDULING_HORIZON_DAYS`, `MAX_NOTIFICATION_ATTEMPTS`, `PROCESSING_LEASE_SECONDS`, and the optional Resend/Twilio variables listed above. Copy `.env.example` to `.env` and add credentials locally.
 
 Seed sample data:
 
@@ -162,7 +164,7 @@ npm run format
 ## Known limitations and production improvements
 
 - Authentication does not include email verification, account recovery, or password-reset flows.
-- Mock notifications do not deliver externally; real provider adapters, credentials, quotas, and provider idempotency are deployment work.
+- External email/SMS delivery requires configured Resend/Twilio accounts, verified sender identities, adequate provider credits, and production monitoring for quotas and delivery failures.
 - Cron is process-local and generation is intentionally bounded; production should run a separately scaled generator and durable queue/worker fleet with distributed metrics and controls.
 - Rate limiting is per process; no distributed limiter is configured.
 - The provider failure boundary cannot eliminate duplicates if external delivery succeeds but persistence fails; that is an at-least-once system trade-off.

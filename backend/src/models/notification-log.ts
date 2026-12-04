@@ -8,7 +8,11 @@ const notificationLogSchema = new Schema(
       required: true,
     },
     userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
-    channel: { type: String, enum: ["MOCK", "EMAIL", "PUSH"], required: true },
+    channel: {
+      type: String,
+      enum: ["MOCK", "EMAIL", "SMS", "PUSH"],
+      required: true,
+    },
     provider: { type: String, required: true },
     status: {
       type: String,

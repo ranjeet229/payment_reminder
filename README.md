@@ -20,7 +20,7 @@ Requirements: Node.js 22+, npm, and MongoDB (local or Docker).
 Using Docker Compose from the repository root:
 
 ```powershell
-if (-not (Test-Path backend\.env)) { throw "Create backend\.env and configure MONGODB_URI first." }
+if (-not (Test-Path backend\.env)) { Copy-Item backend\.env.example backend\.env }
 docker compose --env-file backend\.env -f backend\docker-compose.yml up --build
 ```
 
@@ -56,6 +56,8 @@ Frontend environment variables:
 | `VITE_API_BASE_URL` | `/api/v1` | API base path used by the browser |
 | `VITE_PROXY_TARGET` | `http://localhost:3000` | Backend target for the local Vite proxy |
 
+Notification delivery configuration belongs in `backend\.env`. Set `RESEND_API_KEY` and a verified `RESEND_FROM_EMAIL` for email, and `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_FROM_NUMBER` for SMS. Never put provider credentials in frontend environment variables or commit them.
+
 For a deployed frontend, configure `VITE_API_BASE_URL` to the backend API URL and provide a same-origin reverse proxy or configure CORS at the hosting layer.
 
 ## Frontend-to-backend integration map
@@ -75,7 +77,7 @@ All responses use the backend envelope `{ success, data }`; API errors are displ
 | Payment history and notification attempts | `GET /api/v1/reminders/:id/history` for each listed reminder; combined in the browser because the API does not expose a global history route |
 | Create account / sign in / sign out | `POST /api/v1/auth/signup`, `POST /api/v1/auth/signin`, `POST /api/v1/auth/logout` |
 | Signed-in profile | `GET /api/v1/users/me` |
-| Notification preferences (added read route) | `GET /api/v1/users/preferences`; updates use existing `PATCH /api/v1/users/preferences` |
+| Notification preferences and SMS phone number | `GET /api/v1/users/preferences`; updates use `PATCH /api/v1/users/preferences` |
 | API availability | `GET /api/v1/health`, `GET /api/v1/ready` |
 
 New reminders use the backend's supported categories (`STAFF`, `BILL`), currencies, due-day range, notification lead-time range, `HH:mm` notification time, and IANA timezone validation. The UI presents those backend categories as “Staff salary” and “Household bill.”
@@ -83,7 +85,7 @@ New reminders use the backend's supported categories (`STAFF`, `BILL`), currenci
 ## Current limitations
 
 - **Authentication:** accounts use server-managed HTTP-only sessions; email verification, password reset, and account recovery are not implemented. Deploy behind HTTPS.
-- **Notifications:** the backend uses a mock provider. Preference updates are saved, but actual email and push delivery are not configured.
+- **Notifications:** email uses Resend and SMS uses Twilio when their credentials and sender details are configured in `backend\.env`. SMS numbers are stored in E.164 format. In-app, email, and SMS deliveries are sent for the same scheduled reminder when all are enabled.
 - **History:** payment occurrences and notification attempts are distinct; a delivered notification is not presented as proof of payment. The history view composes per-reminder history responses because there is no global history endpoint.
 - **Profile:** profile details are read-only because the backend has no profile update endpoint.
 - **Dashboard totals:** monthly commitment amounts are recurring reminder amounts; “paid this month” is based on occurrences actually marked `PAID`. Amounts across different currencies are not combined into a converted total.

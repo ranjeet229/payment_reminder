@@ -8,7 +8,6 @@ import {
   LogOut,
   Menu,
   Settings2,
-  X,
 } from "lucide-react";
 import {
   Component,
@@ -24,6 +23,7 @@ import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button, ErrorState, LoadingState, ReminderDialog, cx } from "./components/ui";
+import { NotificationCenter } from "./components/NotificationCenter";
 import { authService } from "./services/auth";
 import { isUnauthorized, getApiError } from "./services/api";
 import { usersService } from "./services/users";
@@ -117,7 +117,6 @@ function AppLayout() {
           <Link to="/dashboard" className="brand" onClick={() => setMobileNavOpen(false)}>
             <span className="brand-mark"><BellRing size={18} /></span>
             <span><strong>PayPing</strong><small>Monthly payment manager</small></span>
-            <button type="button" className="icon-button mobile-close" aria-label="Close menu" onClick={(event) => { event.preventDefault(); setMobileNavOpen(false); }}><X size={18} /></button>
           </Link>
           <div className="sidebar-label">Workspace</div>
           <nav className="side-nav" aria-label="Main navigation">
@@ -153,6 +152,7 @@ function AppLayout() {
               <span className="breadcrumb-muted">Workspace</span><span className="breadcrumb-slash">/</span><strong><PageTitle /></strong>
             </div>
             <div className="topbar-actions">
+              <NotificationCenter />
               <span className="topbar-user">
                 <span className="topbar-avatar" aria-hidden="true">{userInitials}</span>
               </span>

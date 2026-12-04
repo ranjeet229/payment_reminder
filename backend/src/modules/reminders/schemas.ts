@@ -65,14 +65,29 @@ export const updateReminderSchema = z
   );
 
 export const statusSchema = z.object({ isActive: z.boolean() }).strict();
+export const markPaidSchema = z
+  .object({
+    occurrenceId: z.string().regex(/^[a-f\d]{24}$/i).optional(),
+  })
+  .strict()
+  .optional();
 export const snoozeSchema = z
-  .object({ durationMinutes: z.number().int().min(1).max(10_080) })
+  .object({
+    durationMinutes: z.number().int().min(1).max(10_080),
+    occurrenceId: z.string().regex(/^[a-f\d]{24}$/i).optional(),
+  })
   .strict();
 export const preferencesSchema = z
   .object({
     emailEnabled: z.boolean().optional(),
-    pushEnabled: z.boolean().optional(),
+    smsEnabled: z.boolean().optional(),
     inAppEnabled: z.boolean().optional(),
+    phoneNumber: z
+      .string()
+      .trim()
+      .regex(/^\+[1-9]\d{7,14}$/, "Phone number must use international E.164 format")
+      .nullable()
+      .optional(),
   })
   .strict()
   .refine(

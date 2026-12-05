@@ -17,11 +17,26 @@ export async function generateOccurrences(
 ): Promise<void> {
   if (!reminder.isActive || reminder.deletedAt) return;
   const now = DateTime.now().setZone(reminder.timezone);
+  const nowUtc = now.toUTC().toJSDate();
   const horizon = now.plus({ days: env.SCHEDULING_HORIZON_DAYS });
   for (const month of monthRange(now, horizon)) {
     const schedule = scheduleForMonth(reminder, month.year, month.month);
     const key = { reminderId: reminder._id, dueDateKey: schedule.dueDateKey };
     const existing = await ReminderOccurrence.findOne(key);
+    if (schedule.scheduledAt <= nowUtc) {
+      if (existing?.status === "PENDING") {
+        await ReminderOccurrence.updateOne(
+          { _id: existing._id, status: "PENDING" },
+          {
+            $set: {
+              status: "CANCELLED",
+              processingStartedAt: null,
+            },
+          },
+        );
+      }
+      continue;
+    }
     if (!existing) {
       try {
         await ReminderOccurrence.create({

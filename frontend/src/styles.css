@@ -206,7 +206,8 @@ a { color: inherit; text-decoration: none; }
 .state-card h3 { margin: 0; color: #39445a; font-size: 13px; font-weight: 670; }
 .state-card p { max-width: 390px; margin: 7px 0 17px; color: #929aaa; font-size: var(--font-small); line-height: 1.6; }
 .state-card .button { margin-top: 1px; }
-.loading-state { display: flex; min-height: 270px; align-items: center; justify-content: center; gap: 10px; color: #80899b; font-size: var(--font-small); }
+.loading-state { display: flex; min-height: 100vh; align-items: center; justify-content: center; gap: 14px; color: #64728a; font-size: 16px; font-weight: 550; }
+.main-content > .loading-state { min-height: max(270px, calc(100vh - 210px)); }
 .spin { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .fatal-error { display: grid; min-height: 100vh; justify-content: center; align-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center; }

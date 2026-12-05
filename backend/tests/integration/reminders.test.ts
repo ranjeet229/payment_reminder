@@ -1,4 +1,5 @@
 import mongoose, { Types } from "mongoose";
+import { DateTime } from "luxon";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import request from "supertest";
 import { createApp } from "../../src/app";
@@ -10,6 +11,7 @@ import { InAppNotification } from "../../src/models/in-app-notification";
 import { AuthSession } from "../../src/models/auth-session";
 import { generateOccurrences } from "../../src/modules/reminders/occurrence-service";
 import { processOccurrence } from "../../src/modules/notifications/processor";
+import { scheduleForMonth } from "../../src/modules/reminders/recurrence";
 import {
   publishNotificationChange,
   subscribeToNotificationEvents,
@@ -241,6 +243,51 @@ describe("reminder API", () => {
     });
     expect(count).toBeGreaterThan(0);
     expect(count).toBeLessThanOrEqual(3);
+  });
+
+  it("skips already-missed current-month notifications and keeps future occurrences", async () => {
+    const now = DateTime.now().setZone(body.timezone);
+    const reminder = await Reminder.create({
+      ...body,
+      userId: demoUserId,
+      dueDay: now.day,
+      reminderDaysBefore: 0,
+      notificationTime: "00:00",
+    });
+    const currentMonthSchedule = scheduleForMonth(
+      reminder,
+      now.year,
+      now.month,
+    );
+    await ReminderOccurrence.create({
+      reminderId: reminder._id,
+      userId: reminder.userId,
+      ...currentMonthSchedule,
+      status: "PENDING",
+    });
+
+    await generateOccurrences(reminder);
+
+    const currentMonthOccurrence = await ReminderOccurrence.findOne({
+      reminderId: reminder._id,
+      dueDateKey: currentMonthSchedule.dueDateKey,
+    });
+    expect(currentMonthOccurrence?.status).toBe("CANCELLED");
+
+    const nextMonth = now.plus({ months: 1 });
+    const nextMonthSchedule = scheduleForMonth(
+      reminder,
+      nextMonth.year,
+      nextMonth.month,
+    );
+    const nextMonthOccurrence = await ReminderOccurrence.findOne({
+      reminderId: reminder._id,
+      dueDateKey: nextMonthSchedule.dueDateKey,
+    });
+    expect(nextMonthOccurrence?.status).toBe("PENDING");
+    expect(nextMonthOccurrence?.scheduledAt.getTime()).toBeGreaterThan(
+      Date.now(),
+    );
   });
 
   it("replays idempotent creates, updates preferences, and activates/deactivates reminders", async () => {

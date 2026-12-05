@@ -676,7 +676,7 @@ export function Button({
 export function LoadingState({ label = "Loading your payments…" }: { label?: string }) {
   return (
     <div className="loading-state" role="status">
-      <LoaderCircle className="spin" size={20} />
+      <LoaderCircle className="spin" size={30} />
       <span>{label}</span>
     </div>
   );

@@ -3,7 +3,6 @@ import {
   BellRing,
   CalendarDays,
   CircleHelp,
-  Clock3,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -130,7 +129,6 @@ function AppLayout() {
               >
                 <Icon size={18} strokeWidth={1.8} />
                 <span>{label}</span>
-                {label === "Upcoming payments" && <span className="nav-trailing"><Clock3 size={14} /></span>}
               </NavLink>
             ))}
           </nav>

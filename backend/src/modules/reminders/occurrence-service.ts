@@ -5,6 +5,8 @@ import { ReminderOccurrence } from "../../models/reminder-occurrence";
 import type { RecurringReminder } from "./recurrence";
 import { monthRange, scheduleForMonth } from "./recurrence";
 
+const MISSED_SCHEDULE_GRACE_MS = 5 * 60_000;
+
 type ReminderForScheduling = RecurringReminder & {
   _id: Types.ObjectId;
   userId: Types.ObjectId;
@@ -23,7 +25,10 @@ export async function generateOccurrences(
     const schedule = scheduleForMonth(reminder, month.year, month.month);
     const key = { reminderId: reminder._id, dueDateKey: schedule.dueDateKey };
     const existing = await ReminderOccurrence.findOne(key);
-    if (schedule.scheduledAt <= nowUtc) {
+    if (
+      schedule.scheduledAt.getTime() <
+      nowUtc.getTime() - MISSED_SCHEDULE_GRACE_MS
+    ) {
       if (existing?.status === "PENDING") {
         await ReminderOccurrence.updateOne(
           { _id: existing._id, status: "PENDING" },

@@ -10,6 +10,7 @@ import { NotificationLog } from "../../src/models/notification-log";
 import { InAppNotification } from "../../src/models/in-app-notification";
 import { AuthSession } from "../../src/models/auth-session";
 import { generateOccurrences } from "../../src/modules/reminders/occurrence-service";
+import { runSchedulerTick } from "../../src/modules/scheduler/scheduler";
 import { processOccurrence } from "../../src/modules/notifications/processor";
 import { scheduleForMonth } from "../../src/modules/reminders/recurrence";
 import {
@@ -245,13 +246,39 @@ describe("reminder API", () => {
     expect(count).toBeLessThanOrEqual(3);
   });
 
-  it("skips already-missed current-month notifications and keeps future occurrences", async () => {
+  it("sends an in-app notification when its scheduled minute has just started", async () => {
     const now = DateTime.now().setZone(body.timezone);
     const reminder = await Reminder.create({
       ...body,
       userId: demoUserId,
       dueDay: now.day,
       reminderDaysBefore: 0,
+      notificationTime: now.toFormat("HH:mm"),
+    });
+
+    await runSchedulerTick();
+
+    const occurrence = await ReminderOccurrence.findOne({
+      reminderId: reminder._id,
+      dueDateKey: now.toFormat("yyyy-MM-dd"),
+    });
+    expect(occurrence?.status).toBe("SENT");
+    expect(
+      await InAppNotification.exists({
+        reminderId: reminder._id,
+        occurrenceId: occurrence?._id,
+      }),
+    ).not.toBeNull();
+  });
+
+  it("skips already-missed current-month notifications and keeps future occurrences", async () => {
+    const now = DateTime.now().setZone(body.timezone);
+    const dueDay = now.day === 1 ? 1 : now.day - 1;
+    const reminder = await Reminder.create({
+      ...body,
+      userId: demoUserId,
+      dueDay,
+      reminderDaysBefore: now.day === 1 ? 1 : 0,
       notificationTime: "00:00",
     });
     const currentMonthSchedule = scheduleForMonth(

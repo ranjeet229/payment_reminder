@@ -182,7 +182,14 @@ function AppLayout() {
 }
 
 function ProtectedApp() {
-  const user = useQuery({ queryKey: ["user"], queryFn: usersService.me });
+  const user = useQuery({
+    queryKey: ["user"],
+    queryFn: usersService.me,
+    retry: false,
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
+  });
   if (user.isLoading) return <LoadingState label="Checking your session…" />;
   if (user.error) {
     if (isUnauthorized(user.error)) return <Navigate to="/signin" replace />;
@@ -196,14 +203,25 @@ function ProtectedApp() {
   return <AppLayout />;
 }
 
+function GuestOnly({ children }: { children: ReactNode }) {
+  const user = useQuery({
+    queryKey: ["user"],
+    queryFn: usersService.me,
+    retry: false,
+  });
+  if (user.isLoading) return <LoadingState label="Checking your session…" />;
+  if (user.data) return <Navigate to="/dashboard" replace />;
+  return children;
+}
+
 export default function App() {
   return (
     <AppErrorBoundary>
       <Suspense fallback={<LoadingState />}>
         <Routes>
-          <Route path="/" element={<HomePage />} />
-          <Route path="/signin" element={<AuthPage mode="signin" />} />
-          <Route path="/signup" element={<AuthPage mode="signup" />} />
+          <Route path="/" element={<GuestOnly><HomePage /></GuestOnly>} />
+          <Route path="/signin" element={<GuestOnly><AuthPage mode="signin" /></GuestOnly>} />
+          <Route path="/signup" element={<GuestOnly><AuthPage mode="signup" /></GuestOnly>} />
           <Route path="/dashboard/*" element={<ProtectedApp />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

@@ -85,15 +85,35 @@ it("sends a reminder SMS through Twilio to the saved phone number", async () => 
 });
 
 it("classifies provider throttling as retryable and invalid requests as permanent", async () => {
-  fetchMock.mockResolvedValueOnce({ ok: false, status: 429 });
+  fetchMock.mockResolvedValueOnce({
+    ok: false,
+    status: 429,
+    text: async () => JSON.stringify({ code: 20429, message: "Too many requests" }),
+  });
   await expect(
     new ResendEmailNotificationProvider().send(message),
-  ).rejects.toMatchObject({ permanent: false });
+  ).rejects.toMatchObject({
+    permanent: false,
+    message: expect.stringContaining("code 20429"),
+  });
 
-  fetchMock.mockResolvedValueOnce({ ok: false, status: 400 });
-  await expect(
-    new TwilioSmsNotificationProvider().send(message),
-  ).rejects.toMatchObject({ permanent: true });
+  fetchMock.mockResolvedValueOnce({
+    ok: false,
+    status: 400,
+    text: async () =>
+      JSON.stringify({
+        code: 21608,
+        message: "The number +14155552671 is not verified for this trial account",
+      }),
+  });
+  const smsFailure = new TwilioSmsNotificationProvider().send(message);
+  await expect(smsFailure).rejects.toMatchObject({
+    permanent: true,
+    message: expect.stringContaining("code 21608"),
+  });
+  await expect(smsFailure).rejects.toMatchObject({
+    message: expect.not.stringContaining("+14155552671"),
+  });
 
   expect(isPermanentProviderError(new Error("network timeout"))).toBe(false);
 });

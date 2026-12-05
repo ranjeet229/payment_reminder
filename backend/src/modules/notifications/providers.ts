@@ -18,10 +18,32 @@ export interface NotificationProvider {
   send(message: NotificationMessage): Promise<void>;
 }
 
-function providerError(provider: string, status: number): ProviderError {
-  const permanent = status !== 429 && status < 500;
+async function providerError(
+  provider: string,
+  response: Pick<Response, "status" | "text">,
+): Promise<ProviderError> {
+  const bodyText = await response.text();
+  let providerCode: string | undefined;
+  let providerMessage: string | undefined;
+  if (bodyText) {
+    try {
+      const body = JSON.parse(bodyText) as {
+        code?: unknown;
+        message?: unknown;
+      };
+      if (typeof body.code === "number" || typeof body.code === "string") {
+        providerCode = String(body.code);
+      }
+      if (typeof body.message === "string") {
+        providerMessage = body.message.replace(/\+[1-9]\d{7,14}/g, "[phone]");
+      }
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+    }
+  }
+  const permanent = response.status !== 429 && response.status < 500;
   return new ProviderError(
-    `${provider} rejected the notification (HTTP ${status})`,
+    `${provider} rejected the notification (HTTP ${response.status}${providerCode ? `, code ${providerCode}` : ""})${providerMessage ? `: ${providerMessage}` : ""}`,
     permanent,
   );
 }
@@ -56,7 +78,7 @@ export class ResendEmailNotificationProvider
       }),
       signal: AbortSignal.timeout(10_000),
     });
-    if (!response.ok) throw providerError("Resend", response.status);
+    if (!response.ok) throw await providerError("Resend", response);
   }
 }
 
@@ -90,7 +112,7 @@ export class TwilioSmsNotificationProvider implements NotificationProvider {
       body,
       signal: AbortSignal.timeout(10_000),
     });
-    if (!response.ok) throw providerError("Twilio", response.status);
+    if (!response.ok) throw await providerError("Twilio", response);
   }
 }
 

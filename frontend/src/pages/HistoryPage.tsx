@@ -88,7 +88,7 @@ export default function HistoryPage() {
                       <td><StatusBadge status={occurrence.status} /></td>
                       <td>
                         {notification
-                          ? <div className="notification-cell"><StatusBadge status={notification.status} /><small>{notification.channel} · {formatDate(notification.timestamp, { year: undefined })}</small></div>
+                          ? <div className="notification-cell"><StatusBadge status={notification.status} /><small>{notification.channel} · {formatDate(notification.timestamp, { year: undefined })}</small>{notification.error && <small className="notification-error-detail" title={notification.error}>{notification.error}</small>}</div>
                           : <span className="not-recorded">No delivery record</span>}
                       </td>
                       <td><PaymentActions reminderId={reminder._id} occurrence={occurrence} /></td>

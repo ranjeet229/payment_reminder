@@ -6,6 +6,22 @@ import { Toaster } from "sonner";
 import App from "./App";
 import "./styles.css";
 
+const preloadRecoveryKey = "payping-preload-recovery-at";
+
+window.addEventListener("vite:preloadError", (event) => {
+  event.preventDefault();
+
+  const now = Date.now();
+  const lastRecovery = Number(sessionStorage.getItem(preloadRecoveryKey));
+  if (now - lastRecovery < 30_000) {
+    console.error("PayPing could not load an application asset after reloading.");
+    return;
+  }
+
+  sessionStorage.setItem(preloadRecoveryKey, String(now));
+  window.location.reload();
+});
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false },

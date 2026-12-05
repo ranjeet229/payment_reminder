@@ -1,6 +1,7 @@
 import {
   BellRing,
   Check,
+  ChevronDown,
   CircleUserRound,
   Mail,
   MessageSquareText,
@@ -51,7 +52,27 @@ const preferenceOptions: Array<{
 ];
 
 const internationalPhoneNumber = /^\+[1-9]\d{7,14}$/;
-
+const countryCallingCodes = [
+  { id: "IN", country: "India", flag: "🇮🇳", code: "+91" },
+  { id: "US", country: "United States", flag: "🇺🇸", code: "+1" },
+  { id: "GB", country: "United Kingdom", flag: "🇬🇧", code: "+44" },
+  { id: "CA", country: "Canada", flag: "🇨🇦", code: "+1" },
+  { id: "AU", country: "Australia", flag: "🇦🇺", code: "+61" },
+  { id: "AE", country: "United Arab Emirates", flag: "🇦🇪", code: "+971" },
+  { id: "SG", country: "Singapore", flag: "🇸🇬", code: "+65" },
+  { id: "JP", country: "Japan", flag: "🇯🇵", code: "+81" },
+  { id: "DE", country: "Germany", flag: "🇩🇪", code: "+49" },
+  { id: "FR", country: "France", flag: "🇫🇷", code: "+33" },
+  { id: "IT", country: "Italy", flag: "🇮🇹", code: "+39" },
+  { id: "ES", country: "Spain", flag: "🇪🇸", code: "+34" },
+  { id: "NL", country: "Netherlands", flag: "🇳🇱", code: "+31" },
+  { id: "IE", country: "Ireland", flag: "🇮🇪", code: "+353" },
+  { id: "NZ", country: "New Zealand", flag: "🇳🇿", code: "+64" },
+  { id: "PK", country: "Pakistan", flag: "🇵🇰", code: "+92" },
+  { id: "BD", country: "Bangladesh", flag: "🇧🇩", code: "+880" },
+  { id: "LK", country: "Sri Lanka", flag: "🇱🇰", code: "+94" },
+  { id: "NP", country: "Nepal", flag: "🇳🇵", code: "+977" },
+].sort((first, second) => second.code.length - first.code.length);
 export default function SettingsPage() {
   const queryClient = useQueryClient();
   const profile = useQuery({ queryKey: ["user"], queryFn: usersService.me });
@@ -61,6 +82,7 @@ export default function SettingsPage() {
   });
   const [smsDialogOpen, setSmsDialogOpen] = useState(false);
   const [enableSmsOnSave, setEnableSmsOnSave] = useState(false);
+  const [selectedCountry, setSelectedCountry] = useState("IN");
   const [phoneDraft, setPhoneDraft] = useState("");
   const mutation = useMutation({
     mutationFn: (next: NotificationPreferencesUpdate) =>
@@ -68,7 +90,17 @@ export default function SettingsPage() {
     onSuccess: (result, variables) => {
       queryClient.setQueryData(["notification-preferences"], result);
       if (variables.phoneNumber !== undefined) setSmsDialogOpen(false);
-      toast.success("Notification preference saved");
+      if (variables.smsEnabled === false) {
+        toast.info(
+          "SMS notifications are not integrated yet. SMS reminders are now turned off.",
+        );
+      } else if (variables.emailEnabled === false) {
+        toast.info(
+          "Email notifications are not integrated yet. Email reminders are now turned off.",
+        );
+      } else {
+        toast.success("Notification preference saved");
+      }
     },
     onError: (error) =>
       toast.error(getApiError(error, "Unable to save notification preference.")),
@@ -93,28 +125,42 @@ export default function SettingsPage() {
   const values = preferences.data!;
 
   const openSmsDialog = (enableAfterSave: boolean) => {
-    setPhoneDraft(values.phoneNumber ?? "");
+    const savedPhone = values.phoneNumber ?? "";
+    const savedCountry = countryCallingCodes.find(({ code }) =>
+      savedPhone.startsWith(code),
+    );
+    setSelectedCountry(savedCountry?.id ?? "IN");
+    setPhoneDraft(
+      savedCountry ? savedPhone.slice(savedCountry.code.length) : "",
+    );
     setEnableSmsOnSave(enableAfterSave);
     setSmsDialogOpen(true);
   };
 
   const togglePreference = (key: keyof NotificationPreferences) => {
     if (key === "emailEnabled") {
-      mutation.mutate({ emailEnabled: !values.emailEnabled });
+      if (values.emailEnabled) {
+        mutation.mutate({ emailEnabled: false });
+      } else {
+        toast.info("Email notifications are not integrated yet.");
+      }
     } else if (key === "inAppEnabled") {
       mutation.mutate({ inAppEnabled: !values.inAppEnabled });
     } else if (values.smsEnabled) {
       mutation.mutate({ smsEnabled: false });
     } else {
-      openSmsDialog(true);
+      toast.info("SMS notifications are not integrated yet.");
     }
   };
 
   const saveSmsNumber = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const phoneNumber = phoneDraft.trim();
+    const dialCode =
+      countryCallingCodes.find(({ id }) => id === selectedCountry)?.code ??
+      "+91";
+    const phoneNumber = `${dialCode}${phoneDraft.replace(/\D/g, "")}`;
     if (!internationalPhoneNumber.test(phoneNumber)) {
-      toast.error("Enter a valid international number, such as +14155552671.");
+      toast.error("Enter a valid phone number for the selected country code.");
       return;
     }
     const update: NotificationPreferencesUpdate = { phoneNumber };
@@ -189,19 +235,10 @@ export default function SettingsPage() {
             {preferenceOptions.map(({ key, title, description, icon: Icon }) => {
               const deliveryNote =
                 key === "emailEnabled"
-                  ? values.emailConfigured
-                    ? `Reminders will be sent to ${user.email}.`
-                    : "Configure Resend in backend .env to enable email delivery."
+                  ? "Email notifications are not integrated yet."
                   : key === "smsEnabled"
-                    ? values.smsConfigured
-                      ? values.phoneNumber
-                        ? `SMS reminders will be sent to ${values.phoneNumber}.`
-                        : "Add a phone number to receive SMS reminders."
-                      : "Configure Twilio in backend .env to enable SMS delivery."
+                    ? "SMS notifications are not integrated yet."
                     : "Payment alerts appear here at the reminder time selected for each payment.";
-              const providerUnavailable =
-                (key === "emailEnabled" && !values.emailConfigured) ||
-                (key === "smsEnabled" && !values.smsConfigured);
 
               return (
                 <div className="preference-row" key={key}>
@@ -228,7 +265,7 @@ export default function SettingsPage() {
                     aria-checked={values[key]}
                     aria-label={title}
                     className={cx("switch", values[key] && "switch-on")}
-                    disabled={mutation.isPending || (providerUnavailable && !values[key])}
+                    disabled={mutation.isPending}
                     onClick={() => togglePreference(key)}
                   >
                     <span />
@@ -294,23 +331,48 @@ export default function SettingsPage() {
               </button>
             </div>
             <form className="reminder-form" onSubmit={saveSmsNumber}>
-              <label className="field full-field">
-                <span>Phone number</span>
-                <input
-                  type="tel"
-                  inputMode="tel"
-                  autoComplete="tel"
-                  autoFocus
-                  required
-                  pattern="\\+[1-9]\\d{7,14}"
-                  placeholder="+14155552671"
-                  value={phoneDraft}
-                  onChange={(event) => setPhoneDraft(event.target.value)}
-                />
-                <small>
-                  Include the country code in international E.164 format.
+              <div className="phone-input-group full-field">
+                <label className="field phone-country-field">
+                  <span>Country code</span>
+                  <span className="phone-country-select">
+                    <select
+                      value={selectedCountry}
+                      onChange={(event) =>
+                        setSelectedCountry(event.target.value)
+                      }
+                    >
+                      {countryCallingCodes.map(({ id, country, flag, code }) => (
+                        <option key={id} value={id}>
+                          {flag} {id} {country} ({code})
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown size={15} aria-hidden="true" />
+                  </span>
+                </label>
+                <label className="field phone-number-field">
+                  <span>Phone number</span>
+                  <input
+                    type="tel"
+                    inputMode="numeric"
+                    autoComplete="tel-national"
+                    required
+                    pattern="[0-9]{5,14}"
+                    maxLength={14}
+                    placeholder="Enter mobile number"
+                    value={phoneDraft}
+                    onChange={(event) =>
+                      setPhoneDraft(
+                        event.target.value.replace(/\D/g, "").slice(0, 14),
+                      )
+                    }
+                  />
+                </label>
+                <small className="phone-input-hint">
+                  Select your country code, then enter your number without the
+                  country code.
                 </small>
-              </label>
+              </div>
               <div className="notification-preview">
                 <Smartphone size={17} />
                 <span>

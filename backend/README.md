@@ -72,7 +72,8 @@ Base path: `/api/v1`; all responses use `{ "success": true, "data": ... }` or `{
 
 Interactive OpenAPI documentation is at `/api-docs`. Request bodies reject unknown fields. Supported currencies for this demo are USD, INR, EUR, GBP, CAD, AUD, SGD, AED, and JPY.
 
-Live deployment Swagger UI: [https://payping-ur0n.onrender.com/api-docs/](https://payping-ur0n.onrender.com/api-docs/)
+For a fresh Render and Vercel deployment, follow the deployment guide in the
+repository's [root README](../README.md#deploy-from-a-new-github-repository).
 
 ## Authentication and security
 
@@ -118,7 +119,7 @@ Or start the containerized app and MongoDB:
 docker compose up --build
 ```
 
-The API listens at `http://localhost:3000`. Create an account through the frontend or `POST /api/v1/auth/signup`; the server no longer creates a shared demo user. Keep `.env` local because it may contain database credentials; `.gitignore` excludes it. Main environment variables: `MONGODB_URI`, `PORT`, `SESSION_COOKIE_SECURE`, `SCHEDULER_ENABLED`, `SCHEDULER_INTERVAL_CRON`, `SCHEDULING_HORIZON_DAYS`, `MAX_NOTIFICATION_ATTEMPTS`, `PROCESSING_LEASE_SECONDS`, and the optional Resend/Twilio variables listed above. Copy `.env.example` to `.env` and add credentials locally.
+The API listens at `http://localhost:3000`. Create an account through the frontend or `POST /api/v1/auth/signup`; the server no longer creates a shared demo user. Keep `.env` local because it may contain database credentials; `.gitignore` excludes it. Main environment variables: `MONGODB_URI`, `PORT`, `SESSION_COOKIE_SECURE`, `SCHEDULER_ENABLED`, `SCHEDULER_INTERVAL_CRON`, `SCHEDULING_HORIZON_DAYS`, `MAX_NOTIFICATION_ATTEMPTS`, `PROCESSING_LEASE_SECONDS`, and the optional Resend/Twilio variables listed above. Create `.env` locally and add credentials; the repository does not include an `.env.example` file.
 
 Seed sample data:
 

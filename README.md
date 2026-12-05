@@ -20,7 +20,7 @@ Requirements: Node.js 22+, npm, and MongoDB (local or Docker).
 Using Docker Compose from the repository root:
 
 ```powershell
-if (-not (Test-Path backend\.env)) { Copy-Item backend\.env.example backend\.env }
+if (-not (Test-Path backend\.env)) { throw "Create backend\.env and configure MONGODB_URI first." }
 docker compose --env-file backend\.env -f backend\docker-compose.yml up --build
 ```
 
@@ -58,7 +58,97 @@ Frontend environment variables:
 
 Notification delivery configuration belongs in `backend\.env`. Set `RESEND_API_KEY` and a verified `RESEND_FROM_EMAIL` for email, and `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_FROM_NUMBER` for SMS. Never put provider credentials in frontend environment variables or commit them.
 
-For a deployed frontend, configure `VITE_API_BASE_URL` to the backend API URL and provide a same-origin reverse proxy or configure CORS at the hosting layer.
+## Deploy from a new GitHub repository
+
+These steps deploy the API to Render and the Vite frontend to Vercel from this
+single repository. Push the latest code to GitHub first; hosting providers
+deploy commits, not uncommitted changes in your local folder. Never commit
+`backend\.env`, `frontend\.env`, database credentials, or provider API keys.
+Check `git status` before committing and push the branch connected to Render and
+Vercel (this checkout currently uses `master`).
+
+### 1. Prepare MongoDB Atlas
+
+1. Create or choose an Atlas cluster.
+2. Create a database user with a strong password and access limited to the
+   PayPing database.
+3. Configure Atlas Network Access to allow the Render service's outbound IP
+   addresses. If your Render plan provides static outbound IPs, use those.
+4. Copy the Atlas connection URI for the application. Use this URI in Render;
+   do not use the local Docker Compose URI (`mongodb://mongo:27017/...`).
+
+### 2. Deploy the backend to Render
+
+1. In Render, choose **New → Web Service** and connect this GitHub repository.
+   Select the branch you pushed (this checkout currently uses `master`).
+2. Set:
+   - **Runtime:** Docker
+   - **Root Directory:** `backend`
+   - **Dockerfile Path:** `./Dockerfile`
+   - **Docker Context Directory:** `.`
+   - **Health Check Path:** `/api/v1/ready`
+3. Leave build and start commands blank. The Dockerfile runs `npm ci`,
+   `npm run build`, and `node dist/server.js`.
+4. In **Environment**, add:
+
+   | Key | Value |
+   | --- | --- |
+   | `NODE_ENV` | `production` |
+   | `SESSION_COOKIE_SECURE` | `true` |
+   | `SCHEDULER_ENABLED` | `true` |
+   | `MONGODB_URI` | Your Atlas connection URI |
+
+   Render supplies `PORT`; don't set it manually. Add Resend or Twilio
+   credentials only when those delivery providers are ready to use. Store
+   secrets in Render's Environment settings, never in the repository.
+5. Choose an always-on paid web-service instance for reliable scheduled
+   reminders. The scheduler runs inside the API process; Render free services
+   spin down when idle, so reminders can be delayed while the service sleeps.
+6. Deploy and wait for the service to report **Live**. Verify both endpoints:
+
+   ```text
+   https://<render-service>.onrender.com/api/v1/health
+   https://<render-service>.onrender.com/api/v1/ready
+   ```
+
+   Both should return a successful response; `/ready` also checks MongoDB.
+
+### 3. Deploy the frontend to Vercel
+
+The backend uses HTTP-only session cookies and does not currently enable
+cross-origin CORS. Use a Vercel rewrite so browser requests remain same-origin:
+
+1. In Vercel, import the same GitHub repository and set **Root Directory** to
+   `frontend`. Use the Vite preset, build command `npm run build`, and output
+   directory `dist`.
+2. In `frontend/vercel.json`, add a rewrite that proxies API requests to your
+   Render service. Replace the hostname with the one Render assigned:
+
+   ```json
+   {
+     "rewrites": [
+       {
+         "source": "/api/v1/:path*",
+         "destination": "https://<render-service>.onrender.com/api/v1/:path*"
+       },
+       {
+         "source": "/(.*)",
+         "destination": "/index.html"
+       }
+     ]
+   }
+   ```
+
+3. Keep `VITE_API_BASE_URL` unset or set it to `/api/v1` in Vercel. Do not set
+   `VITE_PROXY_TARGET` in Vercel; that variable is only for local Vite
+   development.
+4. Commit and push `frontend/vercel.json`, then redeploy the Vercel project.
+   Open the Vercel URL, sign up, and verify that the dashboard survives a page
+   refresh. This confirms the API proxy and session cookie are working.
+
+For provider notifications, separately configure Resend with a verified sender
+domain and Twilio with an eligible sender number. The frontend currently
+prevents enabling email and SMS notifications until those features are ready.
 
 ## Frontend-to-backend integration map
 

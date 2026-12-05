@@ -1,4 +1,11 @@
-import { Bell, CheckCheck, MoreHorizontal, Trash2, X } from "lucide-react";
+import {
+  Bell,
+  CheckCheck,
+  LoaderCircle,
+  MoreHorizontal,
+  Trash2,
+  X,
+} from "lucide-react";
 import { createPortal } from "react-dom";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -160,13 +167,16 @@ function NotificationActions({
             role="menuitem"
             className="menu-danger"
             onClick={() => {
-              setOpen(false);
               onDelete(notification._id);
             }}
             disabled={deletePending}
           >
-            <Trash2 size={15} />
-            Delete notification
+            {deletePending ? (
+              <LoaderCircle size={15} className="spin" />
+            ) : (
+              <Trash2 size={15} />
+            )}
+            {deletePending ? "Deleting notification…" : "Delete notification"}
           </button>
         </div>,
         document.body,
@@ -380,7 +390,10 @@ export function NotificationCenter() {
                       onMarkRead={(id) => markRead.mutate(id)}
                       onDelete={(id) => deleteNotification.mutate(id)}
                       markReadPending={markRead.isPending}
-                      deletePending={deleteNotification.isPending}
+                      deletePending={
+                        deleteNotification.isPending &&
+                        deleteNotification.variables === notification._id
+                      }
                     />
                   </article>
                 ))
